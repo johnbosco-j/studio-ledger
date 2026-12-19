@@ -91,4 +91,4 @@ A working bridal makeup artist's feedback added:
 - travel and food charged separately
 
 ## Credits
-Designed and built by **RivenDevs, Johnbosco J**. Released under the MIT License (see `LICENSE`).
+Designed and built by **RivenDevs, Johnbosco J**. Released under the MIT License (see `LICENSE`). Bundled fonts (Gloock, Bricolage Grotesque) are under the SIL Open Font License 1.1 (see `licenses/`).

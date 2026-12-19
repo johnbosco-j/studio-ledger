@@ -73,6 +73,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
@@ -139,7 +140,7 @@ fun BookingDetailScreen(nav: NavHostController, bookingId: String) {
             IllustratedEmpty(
                 Icons.Outlined.EventBusy, Accents.slate, "Booking not found", "It may have been deleted.",
                 Modifier.padding(pad),
-            ) { Button(onClick = { nav.popBackStack() }) { Text("Go back") } }
+            ) { Button(onClick = { nav.popBackStack() }, modifier = Modifier.heightIn(min = Studio.space.touch)) { Text("Go back") } }
         }
         return
     }
@@ -201,7 +202,7 @@ fun BookingDetailScreen(nav: NavHostController, bookingId: String) {
                                 )
                             }
                             DropdownMenuItem(
-                                text = { Text("Delete", color = MaterialTheme.colorScheme.error) },
+                                text = { Text("Delete booking", color = MaterialTheme.colorScheme.error) },
                                 leadingIcon = { Icon(Icons.Outlined.DeleteOutline, null, tint = MaterialTheme.colorScheme.error) },
                                 onClick = { menu = false; confirmDelete = true },
                             )
@@ -246,7 +247,7 @@ fun BookingDetailScreen(nav: NavHostController, bookingId: String) {
                     WhiteCard(Modifier.staggerIn(2, "client")) {
                         Row(
                             Modifier.fillMaxWidth().clip(RoundedCornerShape(Studio.radius.tile))
-                                .pressable(onClickLabel = "Open client") { client?.let { nav.go(Routes.clientDetail(it.id)) } },
+                                .then(if (client != null) Modifier.pressable(onClickLabel = "Open client") { nav.go(Routes.clientDetail(client.id)) } else Modifier),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Avatar(client?.name ?: "?", size = 44)
@@ -312,7 +313,7 @@ fun BookingDetailScreen(nav: NavHostController, bookingId: String) {
 
                 // ---------- date changes ----------
                 if (booking.dateChanges.isNotEmpty()) {
-                    item(key = "changes-h") { SectionTitle("Date changes", meta = "${booking.dateChanges.size}") }
+                    item(key = "changes-h") { SectionTitle("Date changes", meta = if (booking.dateChanges.size == 1) "1 change" else "${booking.dateChanges.size} changes") }
                     item(key = "changes") {
                         WhiteCard {
                             booking.dateChanges.sortedByDescending { it.date }.forEachIndexed { i, c ->
@@ -321,9 +322,9 @@ fun BookingDetailScreen(nav: NavHostController, bookingId: String) {
                                     AccentTile(Icons.Outlined.History, Accents.peacock, size = Studio.size.chip)
                                     Spacer(Modifier.width(Studio.space.sm))
                                     Column(Modifier.weight(1f)) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                        FlowRow(verticalArrangement = Arrangement.Center) {
                                             Text(Dates.short(c.fromDay), style = MaterialTheme.typography.titleSmall)
-                                            Icon(Icons.AutoMirrored.Outlined.ArrowForward, "moved to", Modifier.padding(horizontal = Studio.space.xxs).size(Studio.size.iconSmall * 0.8f), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Icon(Icons.AutoMirrored.Outlined.ArrowForward, "moved to", Modifier.align(Alignment.CenterVertically).padding(horizontal = Studio.space.xxs).size(Studio.size.iconSmall * 0.8f), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                                             Text(Dates.format(c.toDay), style = MaterialTheme.typography.titleSmall)
                                         }
                                         if (c.reason.isNotBlank()) Text(c.reason, style = MaterialTheme.typography.bodyMedium)
@@ -418,9 +419,13 @@ fun BookingDetailScreen(nav: NavHostController, bookingId: String) {
                                 Text("${Money.format(paid)} paid − ${Money.format(spent)} spent", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             Spacer(Modifier.width(Studio.space.xs))
-                            Text(
+                            // Auto-sizes and is capped to half the row so ₹99,99,99,999 never clips at 320 dp.
+                            BasicText(
                                 (if (profit < 0) "−" else "") + Money.format(kotlin.math.abs(profit)),
-                                style = Studio.type.figureM, color = if (profit >= 0) Studio.colors.paid else Studio.colors.owed, maxLines = 1,
+                                style = Studio.type.figureM.copy(color = if (profit >= 0) Studio.colors.paid else Studio.colors.owed, textAlign = TextAlign.End),
+                                maxLines = 1, softWrap = false,
+                                autoSize = TextAutoSize.StepBased(minFontSize = Studio.type.moneyXS.fontSize, maxFontSize = Studio.type.figureM.fontSize),
+                                modifier = Modifier.weight(1f, fill = false).semantics { contentDescription = (if (profit < 0) "Loss " else "Profit ") + Money.format(kotlin.math.abs(profit)) },
                             )
                         }
                     }
@@ -488,7 +493,7 @@ fun BookingDetailScreen(nav: NavHostController, bookingId: String) {
                 moveEvent = null
                 repo.moveEvent(booking.id, ev.id, day, reason)
                 Reminders.rescheduleAll(ctx, repo.data.value)
-                Toast.makeText(ctx, "${ev.occasion} moved to ${Dates.format(day)}", Toast.LENGTH_SHORT).show()
+                Toast.makeText(ctx, "${ev.occasion.ifBlank { "Event" }} moved to ${Dates.format(day)}", Toast.LENGTH_SHORT).show()
             },
         )
     }
@@ -508,7 +513,7 @@ fun BookingDetailScreen(nav: NavHostController, bookingId: String) {
         ConfirmDialog(
             title = "Delete booking?",
             text = "This booking will be removed permanently." + if (invoice != null || quote != null) " Linked bills stay in Bills." else "",
-            confirm = "Delete", destructive = true,
+            confirm = "Delete booking", destructive = true,
             onDismiss = { confirmDelete = false },
             onConfirm = {
                 nav.popBackStack()
@@ -549,7 +554,7 @@ private fun BookingHero(
     val issued = invoice != null && invoice.status == BillStatus.ISSUED && balance != null
     val (label, figure) = when {
         booking.status == BookingStatus.CANCELLED -> "Booking value" to (total ?: booking.estimatedTotal())
-        issued && balance!! > 0 -> "Balance to collect" to balance
+        issued && (balance ?: 0L) > 0 -> "Balance to collect" to (balance ?: 0L)
         issued -> "Paid in full" to (total ?: 0L)
         total != null -> "Invoice total (draft)" to total
         else -> "Package total" to booking.estimatedTotal()
@@ -564,13 +569,19 @@ private fun BookingHero(
         Column(Modifier.padding(Studio.space.xl)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.clip(RoundedCornerShape(Studio.radius.pill)).background(Gradients.onHero.copy(alpha = 0.18f)).padding(horizontal = Studio.space.sm, vertical = Studio.space.xxs)) {
-                    Text(booking.status.label, style = Studio.type.pill, color = Gradients.onHero)
+                    Text(booking.status.label, style = Studio.type.pill, color = Gradients.onHero, maxLines = 1, softWrap = false)
                 }
                 Spacer(Modifier.width(Studio.space.xs))
                 Text(booking.dateSpan(), style = MaterialTheme.typography.labelLarge, color = Gradients.onHeroSoft, modifier = Modifier.weight(1f))
             }
             Spacer(Modifier.height(Studio.space.sm))
-            Text(clientName, style = MaterialTheme.typography.headlineMedium, color = Gradients.onHero)
+            // Two lines max, shrinking to fit, so a 60-character name never breaks into a tall stack.
+            BasicText(
+                clientName,
+                style = MaterialTheme.typography.headlineMedium.copy(color = Gradients.onHero),
+                maxLines = 2, overflow = TextOverflow.Ellipsis,
+                autoSize = TextAutoSize.StepBased(minFontSize = MaterialTheme.typography.titleMedium.fontSize, maxFontSize = MaterialTheme.typography.headlineMedium.fontSize),
+            )
             if (occasions.isNotBlank() || booking.title.isNotBlank()) {
                 Text(
                     listOf(booking.title, occasions).filter { it.isNotBlank() }.distinct().joinToString(" · "),
@@ -601,7 +612,10 @@ private fun BookingHero(
 @Composable
 private fun HeroMini(label: String, paise: Long) {
     Column {
-        Text(Money.format(paise), style = Studio.type.figureM, color = Gradients.onHero, maxLines = 1)
+        BasicText(
+            Money.format(paise), style = Studio.type.figureM.copy(color = Gradients.onHero), maxLines = 1, softWrap = false,
+            autoSize = TextAutoSize.StepBased(minFontSize = Studio.type.moneyXS.fontSize, maxFontSize = Studio.type.figureM.fontSize),
+        )
         Text(label, style = MaterialTheme.typography.bodySmall, color = Gradients.onHeroSoft)
     }
 }
@@ -613,7 +627,11 @@ private fun TimelineEvent(e: BookingEvent, isLast: Boolean, canMove: Boolean, on
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
         Column(Modifier.width(Studio.size.avatar).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.size(Studio.size.avatar).clip(CircleShape).background(accent.bg()), contentAlignment = Alignment.Center) {
-                Text(Dates.short(e.date).substringBefore(" "), style = Studio.type.figureM, color = accent.fg(), maxLines = 1)
+                BasicText(
+                    Dates.short(e.date).substringBefore(" "), style = Studio.type.figureM.copy(color = accent.fg(), textAlign = TextAlign.Center),
+                    maxLines = 1, softWrap = false,
+                    autoSize = TextAutoSize.StepBased(minFontSize = MaterialTheme.typography.labelSmall.fontSize, maxFontSize = Studio.type.figureM.fontSize),
+                )
             }
             if (!isLast) {
                 Box(Modifier.width(Studio.size.statusBar).weight(1f).clip(RoundedCornerShape(Studio.radius.pill)).background(accent.fg().copy(alpha = 0.35f)))
@@ -622,7 +640,7 @@ private fun TimelineEvent(e: BookingEvent, isLast: Boolean, canMove: Boolean, on
         Spacer(Modifier.width(Studio.space.sm))
         Column(Modifier.weight(1f).then(if (isLast) Modifier else Modifier.padding(bottom = Studio.space.lg))) {
             Text(Dates.day(e.date), style = MaterialTheme.typography.labelLarge, color = accent.fg())
-            Text(listOf(e.occasion, e.packageName).filter { it.isNotBlank() }.joinToString(" – "), style = MaterialTheme.typography.titleMedium)
+            Text(listOf(e.occasion, e.packageName).filter { it.isNotBlank() }.joinToString(" – ").ifBlank { "Event" }, style = MaterialTheme.typography.titleMedium)
             val time = Dates.timeRange(e.startMin, e.endMin)
             if (time.isNotBlank()) Text(time, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (e.venue.isNotBlank()) {
@@ -639,19 +657,19 @@ private fun TimelineEvent(e: BookingEvent, isLast: Boolean, canMove: Boolean, on
                 )
                 MoneyText(e.totalPaise(), style = Studio.type.moneyS)
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(Studio.space.xxs)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Studio.space.xxs)) {
                 if (canMove) {
-                    TextButton(onClick = onMove, contentPadding = PaddingValues(horizontal = Studio.space.xs)) {
+                    TextButton(onClick = onMove, contentPadding = PaddingValues(horizontal = Studio.space.xs), modifier = Modifier.heightIn(min = Studio.space.touch)) {
                         Icon(Icons.Outlined.EventRepeat, null, Modifier.size(Studio.size.iconSmall))
                         Spacer(Modifier.width(Studio.space.xxs))
                         Text("Change date")
                     }
                 }
                 if (e.venue.isNotBlank()) {
-                    TextButton(onClick = onMaps, contentPadding = PaddingValues(horizontal = Studio.space.xs)) {
+                    TextButton(onClick = onMaps, contentPadding = PaddingValues(horizontal = Studio.space.xs), modifier = Modifier.heightIn(min = Studio.space.touch)) {
                         Icon(Icons.Outlined.Directions, null, Modifier.size(Studio.size.iconSmall))
                         Spacer(Modifier.width(Studio.space.xxs))
-                        Text("Directions")
+                        Text("Get directions")
                     }
                 }
             }
@@ -699,7 +717,7 @@ private fun ExpenseRow(e: Expense, modifier: Modifier, onClick: () -> Unit) {
             Text("${e.category.label} · ${Dates.short(e.date)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(Modifier.width(Studio.space.xs))
-        Text(Money.format(e.amountPaise), style = Studio.type.moneyS, maxLines = 1)
+        Text(Money.format(e.amountPaise), style = Studio.type.moneyS, maxLines = 1, softWrap = false)
     }
 }
 
@@ -738,11 +756,14 @@ private fun CompleteDialog(invoice: Bill?, balance: Long, onDismiss: () -> Unit,
         text = {
             Column {
                 if (canPay) {
-                    Text("Invoice ${invoice?.number.orEmpty()} still has ${Money.format(balance)} to collect. Record it as the final payment received today?")
+                    Text("${invoice?.number?.let { "Invoice $it" } ?: "The invoice"} still has ${Money.format(balance)} to collect. Record it as the final payment received today?")
                     Spacer(Modifier.height(Studio.space.sm))
                     Text("Paid by", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.height(Studio.space.xs))
                     ChoiceChips(PayMethod.entries.toList(), method, { it.label }, { method = it })
+                    Spacer(Modifier.height(Studio.space.xs))
+                    // Third choice lives here, not beside the dialog buttons, so the button row never overflows at 320 dp.
+                    TextButton(onClick = { onComplete(null) }, modifier = Modifier.heightIn(min = Studio.space.touch)) { Text("Complete without payment") }
                 } else if (invoice != null && invoice.status == BillStatus.DRAFT) {
                     Text("The invoice is still a draft. Issue it from Bills to record payments.")
                 } else {
@@ -751,15 +772,10 @@ private fun CompleteDialog(invoice: Bill?, balance: Long, onDismiss: () -> Unit,
             }
         },
         confirmButton = {
-            if (canPay) TextButton(onClick = { onComplete(method) }) { Text("Record ${Money.format(balance)} and complete") }
+            if (canPay) TextButton(onClick = { onComplete(method) }) { Text("Record payment") }
             else TextButton(onClick = { onComplete(null) }) { Text("Mark complete") }
         },
-        dismissButton = {
-            Row {
-                if (canPay) TextButton(onClick = { onComplete(null) }) { Text("Complete only") }
-                TextButton(onClick = onDismiss) { Text("Not yet") }
-            }
-        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Not yet") } },
     )
 }
 

@@ -60,6 +60,16 @@ class Repository(private val context: Context) {
             ).mapIndexed { i, (n, r, c) -> ServiceItem(id = newId(), name = n, category = c, ratePaise = r * 100, sortOrder = base + i, isAddOn = true) }
             x = x.copy(services = x.services + addOns, addOnsSeeded = true)
         }
+        if (!x.addOnsV2Seeded) {
+            val base = (x.services.maxOfOrNull { it.sortOrder } ?: 0) + 1
+            val more = listOf(
+                "Second saree change + touch-up" to 5000L,
+                "Extra hour beyond booking" to 1000L,
+                "Fresh flowers / accessories" to 1000L,
+            ).filter { (n, _) -> x.services.none { it.name.equals(n, true) } }
+                .mapIndexed { i, (n, r) -> ServiceItem(id = newId(), name = n, category = "Add-ons", ratePaise = r * 100, sortOrder = base + i, isAddOn = true) }
+            x = x.copy(services = x.services + more, addOnsV2Seeded = true)
+        }
         return x
     }
 

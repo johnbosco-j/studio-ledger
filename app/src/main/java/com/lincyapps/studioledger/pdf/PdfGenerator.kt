@@ -620,12 +620,19 @@ object PdfGenerator {
         p.text(m(tt.grandTotal), t.grand, tx + totW * 0.35f, y + gp, totW * 0.65f - 8f, F.BOLD, s.accent, R, 1, tnum = true)
         y += gh + 3f
 
+        if (s.isQuote && s.settings.advancePercent in 1..100 && tt.grandTotal > 0) {
+            val adv = com.lincyapps.studioledger.domain.BillCalculator.roundToRupee(tt.grandTotal * s.settings.advancePercent / 100)
+            row("Advance to confirm (${s.settings.advancePercent}%)", m(adv), font = F.BOLD)
+        }
         if (!s.isQuote) {
             if (tt.trialCredit > 0) row("Trial credit", "−" + m(tt.trialCredit), valueColor = GREEN)
-            if (tt.paidExcludingTrial > 0) {
-                val methods = b.payments.filter { it.kind != PayKind.TRIAL_CREDIT }.map { it.method.label }.distinct().joinToString(", ")
-                row(if (methods.isNotBlank()) "Paid ($methods)" else "Paid", "−" + m(tt.paidExcludingTrial), valueColor = GREEN)
+            val received = b.payments.filter { it.kind != PayKind.TRIAL_CREDIT && it.amountPaise > 0 }
+            val refunded = -b.payments.filter { it.amountPaise < 0 }.sumOf { it.amountPaise }
+            if (received.isNotEmpty()) {
+                val methods = received.map { it.method.label }.distinct().joinToString(", ")
+                row(if (methods.isNotBlank()) "Paid ($methods)" else "Paid", "−" + m(received.sumOf { it.amountPaise }), valueColor = GREEN)
             }
+            if (refunded > 0) row("Refunded", "+" + m(refunded), valueColor = RED)
             p.line(tx, y + 1f, CW, y + 1f, RULE, 0.6f)
             y += 2f
             val bs = t.body + 0.5f

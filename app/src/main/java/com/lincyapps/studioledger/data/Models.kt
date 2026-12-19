@@ -329,6 +329,7 @@ data class AppData(
     val policies: List<PolicyBlock> = DEFAULT_POLICIES,
     val templates: List<MessageTemplate> = DEFAULT_TEMPLATES,
     val addOnsSeeded: Boolean = false,
+    val addOnsV2Seeded: Boolean = false,
 )
 
 val DEFAULT_POLICIES = listOf(

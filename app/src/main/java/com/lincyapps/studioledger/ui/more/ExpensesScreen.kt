@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -64,6 +65,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -158,6 +161,11 @@ fun ExpensesScreen(nav: NavHostController) {
     val bookings = remember(data.bookings) { data.bookings.associateBy { it.id } }
     var confirmDelete by remember { mutableStateOf<Expense?>(null) }
     val gutter = Studio.space.gutter
+    // Never stop before a month that holds a future-dated expense (e.g. an advance paid for next month's kit).
+    val lastMonth = remember(data.expenses) {
+        val latest = data.expenses.maxOfOrNull { it.date }?.let { YearMonth.from(LocalDate.ofEpochDay(it)) }
+        if (latest != null && latest > thisMonth) latest else thisMonth
+    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -178,9 +186,10 @@ fun ExpensesScreen(nav: NavHostController) {
             ) {
                 item(key = "hero") {
                     ProfitHero(
-                        m, ym, canNext = ym < thisMonth,
+                        m, ym, canNext = ym < lastMonth, isCurrent = ym == thisMonth,
                         onPrev = { monthStart = ym.minusMonths(1).atDay(1).toEpochDay() },
                         onNext = { monthStart = ym.plusMonths(1).atDay(1).toEpochDay() },
+                        onToday = { monthStart = thisMonth.atDay(1).toEpochDay() },
                         modifier = Modifier.staggerIn(0, "hero"),
                     )
                 }
@@ -241,37 +250,62 @@ fun ExpensesScreen(nav: NavHostController) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ProfitHero(m: MonthMoney, ym: YearMonth, canNext: Boolean, onPrev: () -> Unit, onNext: () -> Unit, modifier: Modifier = Modifier) {
+private fun ProfitHero(
+    m: MonthMoney, ym: YearMonth, canNext: Boolean, isCurrent: Boolean,
+    onPrev: () -> Unit, onNext: () -> Unit, onToday: () -> Unit, modifier: Modifier = Modifier,
+) {
     val loss = m.profit < 0
     HeroCard(modifier) {
-        Column(Modifier.padding(start = Studio.space.xl, end = Studio.space.xl, top = Studio.space.sm, bottom = Studio.space.xl)) {
+        // Arrows sit closer to the card edge so the month label keeps more width at 200% text.
+        Column(Modifier.padding(start = Studio.space.xs, end = Studio.space.xs, top = Studio.space.sm, bottom = Studio.space.xl)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onPrev, colors = IconButtonDefaults.iconButtonColors(contentColor = Gradients.onHero)) {
                     Icon(Icons.Outlined.ChevronLeft, contentDescription = "Previous month")
                 }
-                Text(
-                    ym.format(monthFmt), style = MaterialTheme.typography.titleMedium, color = Gradients.onHero,
-                    textAlign = TextAlign.Center, modifier = Modifier.weight(1f),
-                )
+                // Month on one line, year under it if needed: never "Septem / ber" or "202 / 6".
+                Column(
+                    Modifier.weight(1f).then(
+                        if (isCurrent) Modifier
+                        else Modifier.clickable(onClickLabel = "Go to this month", role = Role.Button, onClick = onToday),
+                    ).semantics(mergeDescendants = true) {
+                        contentDescription = ym.format(monthFmt) + if (isCurrent) "" else ". Double tap to go to this month."
+                        liveRegion = LiveRegionMode.Polite
+                    },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    val autoSize = TextAutoSize.StepBased(
+                        minFontSize = MaterialTheme.typography.labelMedium.fontSize,
+                        maxFontSize = MaterialTheme.typography.titleMedium.fontSize,
+                    )
+                    BasicText(
+                        ym.format(monthShort), maxLines = 1, autoSize = autoSize,
+                        style = MaterialTheme.typography.titleMedium.copy(color = Gradients.onHero, textAlign = TextAlign.Center),
+                    )
+                    BasicText(
+                        ym.year.toString() + if (isCurrent) "" else " · Back to today", maxLines = 1, autoSize = autoSize,
+                        style = MaterialTheme.typography.bodySmall.copy(color = Gradients.onHeroSoft, textAlign = TextAlign.Center),
+                    )
+                }
                 IconButton(
                     onClick = onNext, enabled = canNext,
                     colors = IconButtonDefaults.iconButtonColors(contentColor = Gradients.onHero, disabledContentColor = Gradients.onHero.copy(alpha = 0.35f)),
                 ) { Icon(Icons.Outlined.ChevronRight, contentDescription = "Next month") }
             }
             Spacer(Modifier.height(Studio.space.xs))
-            Column(Modifier.semantics(mergeDescendants = true) {
-                contentDescription = "Profit in ${ym.format(monthFmt)}: ${Money.format(m.profit)}. Money in ${Money.format(m.income)}, spent ${Money.format(m.spent)}."
+            Column(Modifier.padding(horizontal = Studio.space.xl - Studio.space.xs).semantics(mergeDescendants = true) {
+                contentDescription = (if (loss) "Loss" else "Profit") + " in ${ym.format(monthFmt)}: ${Money.format(kotlin.math.abs(m.profit))}. Money in ${Money.format(m.income)}, spent ${Money.format(m.spent)}."
             }) {
-                Text(if (loss) "Loss" else "Profit", style = MaterialTheme.typography.titleMedium, color = Gradients.onHeroSoft)
+                Text(if (loss) "Loss this month" else "Profit", style = MaterialTheme.typography.titleMedium, color = Gradients.onHeroSoft)
                 Spacer(Modifier.height(Studio.space.xxs))
+                // A loss reads as a plain amount under the word "Loss", never "-₹5,000" next to it.
                 BasicText(
-                    Money.format(m.profit),
+                    Money.format(kotlin.math.abs(m.profit)),
                     style = Studio.type.figureHero.copy(color = Gradients.onHero),
                     maxLines = 1,
                     autoSize = TextAutoSize.StepBased(minFontSize = Studio.type.figureM.fontSize, maxFontSize = Studio.type.figureHero.fontSize),
                 )
                 Text(
-                    if (loss) "You spent more than you received this month." else "Money received minus what you spent.",
+                    if (loss) "You spent ${Money.format(-m.profit)} more than you received." else "Money received minus what you spent.",
                     style = MaterialTheme.typography.bodyMedium, color = Gradients.onHeroSoft,
                 )
                 Spacer(Modifier.height(Studio.space.lg))
@@ -288,8 +322,12 @@ private fun ProfitHero(m: MonthMoney, ym: YearMonth, canNext: Boolean, onPrev: (
 
 @Composable
 private fun HeroMini(label: String, paise: Long) {
-    Column {
-        Text(Money.format(paise), style = Studio.type.figureM, color = Gradients.onHero, maxLines = 1)
+    Column(Modifier.widthIn(max = Studio.size.chart * 2)) {
+        BasicText(
+            Money.format(paise), maxLines = 1,
+            style = Studio.type.figureM.copy(color = Gradients.onHero),
+            autoSize = TextAutoSize.StepBased(minFontSize = Studio.type.moneyS.fontSize, maxFontSize = Studio.type.figureM.fontSize),
+        )
         Text(label, style = MaterialTheme.typography.bodySmall, color = Gradients.onHeroSoft)
     }
 }
@@ -342,7 +380,7 @@ private fun ExpenseCard(e: Expense, booking: String?, onOpen: () -> Unit, onDele
                 AccentTile(e.category.icon(), accent)
                 Spacer(Modifier.width(Studio.space.sm))
                 Column(Modifier.weight(1f)) {
-                    Text(e.note.ifBlank { e.category.label }, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(e.note.ifBlank { e.category.label }, style = MaterialTheme.typography.titleMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
                     val sub = listOfNotNull(if (e.note.isNotBlank()) e.category.label else null, e.method.label).joinToString(" · ")
                     Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (booking != null) {
@@ -353,7 +391,7 @@ private fun ExpenseCard(e: Expense, booking: String?, onOpen: () -> Unit, onDele
                     }
                 }
                 Spacer(Modifier.width(Studio.space.xs))
-                Text(Money.format(e.amountPaise), style = Studio.type.moneyS, maxLines = 1)
+                Text(Money.format(e.amountPaise), style = Studio.type.moneyS, maxLines = 1, softWrap = false)
             }
         }
     }
@@ -387,7 +425,7 @@ fun ExpenseEditScreen(nav: NavHostController, expenseId: String?, bookingId: Str
     fun leave() { if (!left) { left = true; nav.popBackStack() } }
 
     fun save() {
-        if (amount <= 0L) { amountErr = "Enter an amount more than ₹0"; return }
+        if (amount <= 0L) { amountErr = "Enter the amount you spent, more than ₹0"; return }
         repo.upsertExpense(
             Expense(
                 id = existing?.id ?: newId(), date = date, amountPaise = amount, category = category,
@@ -420,7 +458,7 @@ fun ExpenseEditScreen(nav: NavHostController, expenseId: String?, bookingId: Str
                             CompositionLocalProvider(LocalTextStyle provides Studio.type.figureL) {
                                 MoneyField(amount, { amount = it; amountErr = null }, "Amount")
                             }
-                            if (amountErr != null) Text(amountErr!!, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = Studio.space.xxs))
+                            amountErr?.let { err -> Text(err, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = Studio.space.xxs)) }
                         }
                     }
 
@@ -503,9 +541,14 @@ private fun CategoryGrid(selected: ExpenseCategory, onSelect: (ExpenseCategory) 
                     ) {
                         AccentTile(c.icon(), accent)
                         Spacer(Modifier.height(Studio.space.xs))
-                        Text(
-                            c.label, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center,
-                            color = if (on) accent.fg() else MaterialTheme.colorScheme.onSurface,
+                        // Shrinks instead of breaking "Marketing" mid-word at 200% text in a 3-up grid.
+                        BasicText(
+                            c.label, maxLines = 1,
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                textAlign = TextAlign.Center,
+                                color = if (on) accent.fg() else MaterialTheme.colorScheme.onSurface,
+                            ),
+                            autoSize = TextAutoSize.StepBased(minFontSize = MaterialTheme.typography.labelSmall.fontSize, maxFontSize = MaterialTheme.typography.labelMedium.fontSize),
                         )
                     }
                 }
@@ -536,7 +579,7 @@ private fun BookingPickerSheet(data: AppData, selected: String?, onDismiss: () -
                 }
                 if (list.isEmpty()) {
                     item(key = "empty") {
-                        Text("No bookings yet.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = Studio.space.md))
+                        Text("No bookings yet. Add one from the Calendar tab.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = Studio.space.md))
                     }
                 }
                 items(list, key = { it.id }) { b ->

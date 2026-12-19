@@ -41,6 +41,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -110,7 +114,7 @@ fun BackupScreen(nav: NavHostController) {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                context.toast(e.message?.takeIf { it.isNotBlank() } ?: "Something went wrong", long = true)
+                context.toast(e.message?.takeIf { it.isNotBlank() } ?: "That didn't work. Check the file and try again.", long = true)
             } finally {
                 busy = null
             }
@@ -132,21 +136,21 @@ fun BackupScreen(nav: NavHostController) {
         if (uri != null) run("Exporting bills…") {
             val snapshot = repo.data.value
             val n = withContext(Dispatchers.IO) { BackupManager.writeBillsCsv(context, snapshot, uri, range.toRange()) }
-            "Exported $n bill${if (n == 1) "" else "s"}"
+            if (n == 0) "No bills in ${range.label.lowercase()}. The file has headings only." else "Exported ${plural(n, "bill")}"
         }
     }
     val createPaymentsCsv = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
         if (uri != null) run("Exporting payments…") {
             val snapshot = repo.data.value
             val n = withContext(Dispatchers.IO) { BackupManager.writePaymentsCsv(context, snapshot, uri, range.toRange()) }
-            "Exported $n payment${if (n == 1) "" else "s"}"
+            if (n == 0) "No payments in ${range.label.lowercase()}. The file has headings only." else "Exported ${plural(n, "payment")}"
         }
     }
     val createExpensesCsv = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
         if (uri != null) run("Exporting expenses…") {
             val snapshot = repo.data.value
             val n = withContext(Dispatchers.IO) { BackupManager.writeExpensesCsv(context, snapshot, uri, range.toRange()) }
-            "Exported ${plural(n, "expense")}"
+            if (n == 0) "No expenses in ${range.label.lowercase()}. The file has headings only." else "Exported ${plural(n, "expense")}"
         }
     }
 
@@ -156,7 +160,11 @@ fun BackupScreen(nav: NavHostController) {
             AnimatedVisibility(busy != null) {
                 Column(Modifier.fillMaxWidth()) {
                     LinearProgressIndicator(Modifier.fillMaxWidth())
-                    Text(busy.orEmpty(), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = Studio.space.gutter, vertical = Studio.space.xxs))
+                    Text(
+                        busy.orEmpty(), style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(horizontal = Studio.space.gutter, vertical = Studio.space.xxs)
+                            .semantics { liveRegion = LiveRegionMode.Polite },
+                    )
                 }
             }
             Column(
@@ -202,7 +210,7 @@ fun BackupScreen(nav: NavHostController) {
                         Column(verticalArrangement = Arrangement.spacedBy(Studio.space.xs)) {
                             CsvButton(Icons.AutoMirrored.Outlined.ReceiptLong, "Export bills", busy == null) { createBillsCsv.launch(BackupManager.csvFileName("bills")) }
                             CsvButton(Icons.Outlined.Payments, "Export payments", busy == null) { createPaymentsCsv.launch(BackupManager.csvFileName("payments")) }
-                            CsvButton(Icons.Outlined.ShoppingBag, "Export expenses CSV", busy == null) { createExpensesCsv.launch(BackupManager.csvFileName("expenses")) }
+                            CsvButton(Icons.Outlined.ShoppingBag, "Export expenses", busy == null) { createExpensesCsv.launch(BackupManager.csvFileName("expenses")) }
                         }
                     }
                 }
@@ -216,7 +224,7 @@ fun BackupScreen(nav: NavHostController) {
         ConfirmDialog(
             title = "Restore this backup?",
             text = "This replaces all current data: clients, bills, bookings, expenses, photos and settings. Make a backup first if you're not sure. This can't be undone.",
-            confirm = "Replace & restore", destructive = true,
+            confirm = "Replace my data", destructive = true,
             onDismiss = { pendingRestore = null },
             onConfirm = {
                 run("Restoring…") {
@@ -246,7 +254,7 @@ private fun CsvButton(icon: ImageVector, label: String, enabled: Boolean, onClic
     FilledTonalButton(onClick = onClick, enabled = enabled, modifier = Modifier.fillMaxWidth().heightIn(min = Studio.space.touch)) {
         Icon(icon, null, modifier = Modifier.size(Studio.size.iconSmall))
         Spacer(Modifier.width(Studio.space.xs))
-        Text(label)
+        Text(label, maxLines = 2, textAlign = TextAlign.Center)
     }
 }
 
@@ -281,7 +289,7 @@ private fun BackupHero(lastBackupAt: Long, summary: String, enabled: Boolean, mo
             ) {
                 Icon(Icons.Outlined.Backup, null, modifier = Modifier.size(Studio.size.iconSmall))
                 Spacer(Modifier.width(Studio.space.xs))
-                Text("Back up now")
+                Text("Back up now", maxLines = 2, textAlign = TextAlign.Center)
             }
         }
     }

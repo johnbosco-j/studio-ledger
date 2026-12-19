@@ -1,8 +1,13 @@
 package com.lincyapps.studioledger.ui.bills
 
-import androidx.compose.foundation.BorderStroke
+import android.widget.Toast
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -10,46 +15,60 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.RequestQuote
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SearchOff
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import com.lincyapps.studioledger.data.Bill
@@ -62,40 +81,51 @@ import com.lincyapps.studioledger.domain.BillTotals
 import com.lincyapps.studioledger.domain.Dates
 import com.lincyapps.studioledger.domain.Money
 import com.lincyapps.studioledger.domain.PayStatus
+import com.lincyapps.studioledger.pdf.PdfGenerator
+import com.lincyapps.studioledger.share.Share
+import com.lincyapps.studioledger.share.WhatsAppText
 import com.lincyapps.studioledger.ui.LocalRepo
 import com.lincyapps.studioledger.ui.Routes
 import com.lincyapps.studioledger.ui.components.Avatar
-import com.lincyapps.studioledger.ui.components.EmptyState
-import com.lincyapps.studioledger.ui.components.MoneyText
+import com.lincyapps.studioledger.ui.components.HeroCard
+import com.lincyapps.studioledger.ui.components.IllustratedEmpty
 import com.lincyapps.studioledger.ui.components.StatusPill
+import com.lincyapps.studioledger.ui.components.SwipeAction
+import com.lincyapps.studioledger.ui.components.SwipeRow
 import com.lincyapps.studioledger.ui.components.TabTopBar
-import com.lincyapps.studioledger.ui.components.payStatusColor
+import com.lincyapps.studioledger.ui.components.pressable
+import com.lincyapps.studioledger.ui.components.staggerIn
 import com.lincyapps.studioledger.ui.go
-import com.lincyapps.studioledger.ui.theme.Danger
-import com.lincyapps.studioledger.ui.theme.Info
-import com.lincyapps.studioledger.ui.theme.Success
-import com.lincyapps.studioledger.ui.theme.Warning
+import com.lincyapps.studioledger.ui.theme.Accents
+import com.lincyapps.studioledger.ui.theme.Gradients
+import com.lincyapps.studioledger.ui.theme.Studio
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.format.TextStyle
 import java.util.Locale
 
-private enum class InvoiceFilter(val label: String) { ALL("All"), UNPAID("Unpaid"), PARTIAL("Partial"), PAID("Paid"), DRAFT("Draft"), THIS_MONTH("This month") }
-private enum class QuoteFilter(val label: String) { ALL("All"), DRAFT("Draft"), ISSUED("Issued"), CONVERTED("Converted") }
+private enum class InvoiceFilter(val label: String) { ALL("All"), UNPAID("Unpaid"), PARTIAL("Part paid"), PAID("Paid"), DRAFT("Draft"), THIS_MONTH("This month") }
+private enum class QuoteFilter(val label: String) { ALL("All"), DRAFT("Draft"), ISSUED("Sent"), CONVERTED("Converted") }
 
-private val Muted = Color(0xFF8A8F99)
-private val Violet = Color(0xFF7A57B8)
+private data class InvoiceSummary(val billed: Long, val collected: Long, val outstanding: Long, val dueCount: Int, val overdueCount: Int)
+private data class QuoteSummary(val openValue: Long, val openCount: Int, val expiringSoon: Int, val converted: Int)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BillsScreen(nav: NavHostController) {
     val repo = LocalRepo.current
     val data by repo.data.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var query by rememberSaveable { mutableStateOf("") }
     var invFilter by rememberSaveable { mutableStateOf(InvoiceFilter.ALL) }
     var quoteFilter by rememberSaveable { mutableStateOf(QuoteFilter.ALL) }
+    var sharing by remember { mutableStateOf(false) }
     val type = if (tab == 0) BillType.INVOICE else BillType.QUOTATION
 
     val clientsById = remember(data.clients) { data.clients.associateBy { it.id } }
@@ -104,18 +134,33 @@ fun BillsScreen(nav: NavHostController) {
     }
 
     val today = LocalDate.now()
+    val todayEpoch = today.toEpochDay()
     val monthStart = today.withDayOfMonth(1).toEpochDay()
     val monthEnd = today.withDayOfMonth(1).plusMonths(1).toEpochDay() - 1
     val inMonth: (Long) -> Boolean = { it in monthStart..monthEnd }
 
-    // ---- summary for invoices ----
-    val summary = remember(data.bills, totals, monthStart) {
+    val invSummary = remember(data.bills, totals, monthStart, todayEpoch) {
         val live = data.bills.filter { it.type == BillType.INVOICE && it.status == BillStatus.ISSUED }
         val billed = live.filter { inMonth(it.issueDate) }.sumOf { totals[it.id]?.grandTotal ?: 0L }
         val collected = data.bills.filter { it.type == BillType.INVOICE && it.status != BillStatus.VOID }
             .flatMap { it.payments }.filter { it.kind != PayKind.TRIAL_CREDIT && inMonth(it.date) }.sumOf { it.amountPaise }
-        val due = live.sumOf { (totals[it.id]?.balance ?: 0L).coerceAtLeast(0L) }
-        Triple(billed, collected, due)
+        val dues = live.filter { (totals[it.id]?.balance ?: 0L) > 0 }
+        InvoiceSummary(
+            billed = billed, collected = collected,
+            outstanding = dues.sumOf { totals[it.id]?.balance ?: 0L },
+            dueCount = dues.size,
+            overdueCount = dues.count { it.dueDate != null && it.dueDate < todayEpoch },
+        )
+    }
+    val quoteSummary = remember(data.bills, totals, todayEpoch) {
+        val quotes = data.bills.filter { it.type == BillType.QUOTATION }
+        val open = quotes.filter { it.status == BillStatus.ISSUED && (it.dueDate == null || it.dueDate >= todayEpoch) }
+        QuoteSummary(
+            openValue = open.sumOf { totals[it.id]?.grandTotal ?: 0L },
+            openCount = open.size,
+            expiringSoon = open.count { it.dueDate != null && it.dueDate - todayEpoch <= 7 },
+            converted = quotes.count { it.status == BillStatus.CONVERTED },
+        )
     }
 
     val ofType = remember(data.bills, type) { data.bills.filter { it.type == type } }
@@ -153,187 +198,290 @@ fun BillsScreen(nav: NavHostController) {
 
     val filtersActive = q.isNotEmpty() || (if (type == BillType.INVOICE) invFilter != InvoiceFilter.ALL else quoteFilter != QuoteFilter.ALL)
 
+    fun sharePdf(b: Bill) {
+        if (sharing) return
+        scope.launch {
+            sharing = true
+            val snapshot = repo.data.value
+            val f = withContext(Dispatchers.IO) { runCatching { PdfGenerator.bill(context, snapshot, b) }.getOrNull() }
+            sharing = false
+            if (f != null) {
+                val t = totals[b.id]
+                Share.sharePdf(context, f, caption = "Invoice ${b.number.orEmpty()} · ${Money.format(t?.grandTotal ?: 0L)}")
+            } else Toast.makeText(context, "Couldn't make the PDF. Try again.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     Scaffold(
         modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
+        containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             TabTopBar("Bills", scroll, actions = {
+                if (sharing) CircularProgressIndicator(Modifier.size(Studio.size.iconSmall), strokeWidth = Studio.size.statusBar)
                 IconButton(onClick = { nav.go(Routes.billEdit(type = type)) }) {
                     Icon(Icons.Outlined.Add, contentDescription = if (type == BillType.INVOICE) "New invoice" else "New quotation")
                 }
             })
         },
     ) { pad ->
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = pad.calculateTopPadding() + 4.dp, bottom = 112.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            item(key = "tabs") {
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                    SegmentedButton(
-                        selected = tab == 0, onClick = { tab = 0 },
-                        shape = SegmentedButtonDefaults.itemShape(0, 2),
-                        icon = {},
-                    ) { Text(if (invCount > 0) "Invoices · $invCount" else "Invoices", maxLines = 1) }
-                    SegmentedButton(
-                        selected = tab == 1, onClick = { tab = 1 },
-                        shape = SegmentedButtonDefaults.itemShape(1, 2),
-                        icon = {},
-                    ) { Text(if (quoteCount > 0) "Quotations · $quoteCount" else "Quotations", maxLines = 1) }
-                }
-            }
-
-            if (type == BillType.INVOICE && invCount > 0) {
-                item(key = "summary") {
-                    val monthName = today.month.getDisplayName(TextStyle.SHORT, Locale.ENGLISH)
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SummaryTile("Billed · $monthName", summary.first, MaterialTheme.colorScheme.onSurface, Modifier.weight(1f))
-                        SummaryTile("Collected · $monthName", summary.second, Success, Modifier.weight(1f))
-                        SummaryTile("Outstanding", summary.third, if (summary.third > 0) Danger else MaterialTheme.colorScheme.onSurface, Modifier.weight(1f))
-                    }
-                }
-            }
-
-            if (ofType.isNotEmpty()) {
-                item(key = "search") {
-                    OutlinedTextField(
-                        value = query, onValueChange = { query = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        placeholder = { Text("Search client, number or title") },
-                        leadingIcon = { Icon(Icons.Outlined.Search, null) },
-                        trailingIcon = if (query.isNotEmpty()) ({ IconButton(onClick = { query = "" }) { Icon(Icons.Outlined.Close, "Clear search") } }) else null,
-                        shape = MaterialTheme.shapes.large,
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+            LazyColumn(
+                modifier = Modifier.widthIn(max = Studio.space.maxContent).fillMaxSize(),
+                contentPadding = PaddingValues(
+                    start = Studio.space.gutter, end = Studio.space.gutter,
+                    top = pad.calculateTopPadding() + Studio.space.xxs, bottom = Studio.space.listBottom,
+                ),
+                verticalArrangement = Arrangement.spacedBy(Studio.space.sm),
+            ) {
+                item(key = "tabs") {
+                    Segmented(
+                        options = listOf(
+                            if (invCount > 0) "Invoices · $invCount" else "Invoices",
+                            if (quoteCount > 0) "Quotes · $quoteCount" else "Quotes",
+                        ),
+                        selected = tab, onSelect = { tab = it },
                     )
                 }
-                item(key = "filters-$type") {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 2.dp)) {
-                        if (type == BillType.INVOICE) {
-                            items(InvoiceFilter.entries, key = { it.name }) { f ->
-                                FilterChip(selected = invFilter == f, onClick = { invFilter = f }, label = { Text(f.label) })
-                            }
-                        } else {
-                            items(QuoteFilter.entries, key = { it.name }) { f ->
-                                FilterChip(selected = quoteFilter == f, onClick = { quoteFilter = f }, label = { Text(f.label) })
+
+                item(key = "hero-$type") {
+                    if (type == BillType.INVOICE) {
+                        InvoiceHero(invSummary, today, Modifier.staggerIn(0, "hero-inv")) { invFilter = InvoiceFilter.UNPAID; query = "" }
+                    } else {
+                        QuoteHero(quoteSummary, Modifier.staggerIn(0, "hero-quote")) { quoteFilter = QuoteFilter.ISSUED; query = "" }
+                    }
+                }
+
+                if (ofType.isNotEmpty()) {
+                    item(key = "search") { SearchBox(query) { query = it } }
+                    item(key = "filters-$type") {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(Studio.space.xs)) {
+                            if (type == BillType.INVOICE) {
+                                items(InvoiceFilter.entries, key = { it.name }) { f -> Pill(f.label, invFilter == f) { invFilter = f } }
+                            } else {
+                                items(QuoteFilter.entries, key = { it.name }) { f -> Pill(f.label, quoteFilter == f) { quoteFilter = f } }
                             }
                         }
                     }
                 }
-            }
 
-            when {
-                ofType.isEmpty() -> item(key = "empty-$type") {
-                    val inv = type == BillType.INVOICE
-                    EmptyState(
-                        icon = if (inv) Icons.AutoMirrored.Outlined.ReceiptLong else Icons.Outlined.RequestQuote,
-                        title = if (inv) "No invoices yet" else "No quotations yet",
-                        hint = if (inv) "Create an itemised invoice in seconds, share it as a PDF and track payments."
-                        else "Send a polished quote before the big day. Convert it to an invoice with one tap.",
-                        modifier = Modifier.padding(top = 32.dp),
-                    ) {
-                        Button(onClick = { nav.go(Routes.billEdit(type = type)) }) {
-                            Icon(Icons.Outlined.Add, null)
-                            Spacer(Modifier.width(8.dp))
-                            Text(if (inv) "Create invoice" else "Create quotation")
+                when {
+                    ofType.isEmpty() -> item(key = "empty-$type") {
+                        val inv = type == BillType.INVOICE
+                        IllustratedEmpty(
+                            icon = if (inv) Icons.AutoMirrored.Outlined.ReceiptLong else Icons.Outlined.RequestQuote,
+                            accent = if (inv) Accents.sindoor else Accents.plum,
+                            title = if (inv) "No invoices yet" else "No quotes yet",
+                            hint = if (inv) "Make a bill, send it on WhatsApp and track who has paid."
+                            else "Send a quote before the big day. Turn it into an invoice in one tap.",
+                        ) {
+                            Button(onClick = { nav.go(Routes.billEdit(type = type)) }, modifier = Modifier.heightIn(min = Studio.space.touch)) {
+                                Icon(Icons.Outlined.Add, null)
+                                Spacer(Modifier.width(Studio.space.xs))
+                                Text(if (inv) "New invoice" else "New quote")
+                            }
                         }
                     }
-                }
-                visible.isEmpty() -> item(key = "nomatch") {
-                    EmptyState(
-                        icon = Icons.Outlined.SearchOff,
-                        title = "Nothing matches",
-                        hint = "Try a different search or filter.",
-                        modifier = Modifier.padding(top = 24.dp),
-                    ) {
-                        if (filtersActive) TextButton(onClick = { query = ""; invFilter = InvoiceFilter.ALL; quoteFilter = QuoteFilter.ALL }) { Text("Clear filters") }
+                    visible.isEmpty() -> item(key = "nomatch") {
+                        IllustratedEmpty(
+                            icon = Icons.Outlined.SearchOff, accent = Accents.slate,
+                            title = "Nothing matches",
+                            hint = "Try another name or number, or clear the filters.",
+                        ) {
+                            if (filtersActive) TextButton(onClick = { query = ""; invFilter = InvoiceFilter.ALL; quoteFilter = QuoteFilter.ALL }) { Text("Clear filters") }
+                        }
                     }
-                }
-                else -> items(visible, key = { it.id }) { b ->
-                    BillRow(
-                        bill = b,
-                        client = clientsById[b.clientId],
-                        totals = totals[b.id],
-                        today = today.toEpochDay(),
-                        modifier = Modifier.animateItem(),
-                        onClick = { nav.go(Routes.billDetail(b.id)) },
-                    )
+                    else -> itemsIndexed(visible, key = { _, b -> b.id }) { i, b ->
+                        val client = clientsById[b.clientId]
+                        val t = totals[b.id]
+                        val open = { nav.go(Routes.billDetail(b.id)) }
+                        val row: @Composable () -> Unit = { BillRow(b, client, t, todayEpoch, open) }
+                        Box(Modifier.animateItem().staggerIn(i + 1, b.id).clip(RoundedCornerShape(Studio.radius.card))) {
+                            val canSwipe = b.type == BillType.INVOICE && b.status == BillStatus.ISSUED
+                            if (canSwipe) {
+                                val balance = t?.balance ?: 0L
+                                SwipeRow(
+                                    start = SwipeAction("Share", Icons.Outlined.Share, Accents.peacock) { sharePdf(b) },
+                                    end = if (balance > 0) SwipeAction("Remind", Icons.AutoMirrored.Outlined.Chat, Accents.mehendi) {
+                                        Share.whatsappText(context, client?.phone, WhatsAppText.balanceReminder(repo.data.value, b))
+                                    } else null,
+                                    content = row,
+                                )
+                            } else row()
+                        }
+                    }
                 }
             }
         }
     }
 }
 
+// ---------------------------------------------------------------- pieces
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SummaryTile(label: String, paise: Long, color: Color, modifier: Modifier = Modifier) {
-    Surface(
-        modifier = modifier,
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+private fun InvoiceHero(s: InvoiceSummary, today: LocalDate, modifier: Modifier, onUnpaid: () -> Unit) {
+    val clear = s.outstanding == 0L
+    val month = today.month.getDisplayName(TextStyle.FULL, Locale.ENGLISH)
+    HeroCard(
+        modifier = modifier.semantics(mergeDescendants = true) {
+            contentDescription = (if (clear) "Nothing to collect." else "To collect ${Money.format(s.outstanding)} on ${plural(s.dueCount, "invoice")}.") +
+                " Billed in $month ${Money.format(s.billed)}. Collected in $month ${Money.format(s.collected)}."
+        },
+        onClick = if (clear) null else onUnpaid, onClickLabel = "Show unpaid invoices",
     ) {
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 12.dp)) {
-            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Spacer(Modifier.height(4.dp))
-            MoneyText(summaryValue(paise), style = MaterialTheme.typography.titleMedium, color = color)
+        Column(Modifier.padding(Studio.space.xl)) {
+            Text(if (clear) "All collected" else "To collect", style = MaterialTheme.typography.titleMedium, color = Gradients.onHeroSoft)
+            Spacer(Modifier.height(Studio.space.xs))
+            HeroFigure(Money.format(s.outstanding))
+            Spacer(Modifier.height(Studio.space.xxs))
+            Text(
+                when {
+                    clear -> "Every issued invoice is paid."
+                    s.overdueCount > 0 -> "On ${plural(s.dueCount, "invoice")} · ${s.overdueCount} past due"
+                    else -> "On ${plural(s.dueCount, "invoice")}"
+                },
+                style = MaterialTheme.typography.bodyMedium, color = Gradients.onHeroSoft,
+            )
+            Spacer(Modifier.height(Studio.space.lg))
+            Box(Modifier.fillMaxWidth().height(Studio.size.hairline).background(Gradients.onHero.copy(alpha = 0.22f)))
+            Spacer(Modifier.height(Studio.space.md))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Studio.space.xxl), verticalArrangement = Arrangement.spacedBy(Studio.space.sm)) {
+                HeroMini("Billed in $month", s.billed)
+                HeroMini("Collected in $month", s.collected)
+            }
         }
     }
 }
 
-/** Drop paise in the compact summary tiles. */
-private fun summaryValue(p: Long): Long = (p / 100) * 100
-
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun BillRow(bill: Bill, client: Client?, totals: BillTotals?, today: Long, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val name = client?.name?.ifBlank { null } ?: "No client"
-    val (pillText, pillColor) = statusPill(bill, totals, today)
-    Surface(
-        onClick = onClick,
-        modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+private fun QuoteHero(s: QuoteSummary, modifier: Modifier, onOpen: () -> Unit) {
+    HeroCard(
+        modifier = modifier.semantics(mergeDescendants = true) {
+            contentDescription = "Open quotes worth ${Money.format(s.openValue)}, ${plural(s.openCount, "quote")} waiting for a reply."
+        },
+        onClick = if (s.openCount > 0) onOpen else null, onClickLabel = "Show sent quotes",
     ) {
-        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Avatar(name, size = 44)
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Spacer(Modifier.height(2.dp))
+        Column(Modifier.padding(Studio.space.xl)) {
+            Text("Open quotes", style = MaterialTheme.typography.titleMedium, color = Gradients.onHeroSoft)
+            Spacer(Modifier.height(Studio.space.xs))
+            HeroFigure(Money.format(s.openValue))
+            Spacer(Modifier.height(Studio.space.xxs))
+            Text(
+                when {
+                    s.openCount == 0 -> "No quotes waiting for a reply."
+                    s.expiringSoon > 0 -> "${plural(s.openCount, "quote")} waiting · ${s.expiringSoon} expire this week"
+                    else -> "${plural(s.openCount, "quote")} waiting for a reply"
+                },
+                style = MaterialTheme.typography.bodyMedium, color = Gradients.onHeroSoft,
+            )
+            if (s.converted > 0) {
+                Spacer(Modifier.height(Studio.space.lg))
+                Box(Modifier.fillMaxWidth().height(Studio.size.hairline).background(Gradients.onHero.copy(alpha = 0.22f)))
+                Spacer(Modifier.height(Studio.space.md))
+                FlowRow {
+                    Column {
+                        Text(s.converted.toString(), style = Studio.type.figureM, color = Gradients.onHero)
+                        Text("Turned into invoices", style = MaterialTheme.typography.bodySmall, color = Gradients.onHeroSoft)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Two-option segmented control: sunken track, white selected pill. */
+@Composable
+private fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(Studio.radius.pill)).background(Studio.colors.sunken).padding(Studio.space.xxs),
+        horizontalArrangement = Arrangement.spacedBy(Studio.space.xxs),
+    ) {
+        options.forEachIndexed { i, label ->
+            val on = i == selected
+            val bg by animateColorAsState(if (on) Studio.colors.card else Color.Transparent, label = "seg")
+            Box(
+                Modifier.weight(1f).heightIn(min = Studio.space.touch).clip(RoundedCornerShape(Studio.radius.pill)).background(bg)
+                    .pressable(haptic = true, role = Role.Tab, onClick = { onSelect(i) })
+                    .semantics { this.selected = on; role = Role.Tab }
+                    .padding(horizontal = Studio.space.xs, vertical = Studio.space.xs),
+                contentAlignment = Alignment.Center,
+            ) {
                 Text(
-                    (bill.number ?: "Draft") + "  ·  " + Dates.format(bill.issueDate),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
+                    label, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center,
+                    color = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                if (bill.title.isNotBlank()) {
-                    Text(bill.title, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
-            Spacer(Modifier.width(10.dp))
-            Column(horizontalAlignment = Alignment.End) {
-                MoneyText(totals?.grandTotal ?: 0L, style = MaterialTheme.typography.titleMedium)
-                Spacer(Modifier.height(4.dp))
-                StatusPill(pillText, pillColor)
-                val sub = subLine(bill, totals, today)
-                if (sub != null) {
-                    Spacer(Modifier.height(4.dp))
-                    Text(sub.first, style = MaterialTheme.typography.labelSmall, color = sub.second, maxLines = 1)
-                }
             }
         }
     }
 }
 
-private fun statusPill(b: Bill, t: BillTotals?, today: Long): Pair<String, Color> = when (b.status) {
-    BillStatus.DRAFT -> "Draft" to Muted
-    BillStatus.VOID -> "Void" to Muted
-    BillStatus.CONVERTED -> "Converted" to Violet
-    BillStatus.ISSUED -> if (b.type == BillType.QUOTATION) {
-        if (b.dueDate != null && b.dueDate < today) "Expired" to Warning else "Issued" to Info
-    } else {
-        val s = t?.payStatus ?: PayStatus.UNPAID
-        s.label to payStatusColor(s)
+@Composable
+private fun SearchBox(query: String, onChange: (String) -> Unit) {
+    TextField(
+        value = query, onValueChange = onChange,
+        modifier = Modifier.fillMaxWidth(),
+        singleLine = true,
+        placeholder = { Text("Search name, number or title") },
+        leadingIcon = { Icon(Icons.Outlined.Search, null) },
+        trailingIcon = if (query.isNotEmpty()) ({ IconButton(onClick = { onChange("") }) { Icon(Icons.Outlined.Close, "Clear search") } }) else null,
+        shape = RoundedCornerShape(Studio.radius.card),
+        colors = TextFieldDefaults.colors(
+            focusedContainerColor = Studio.colors.card, unfocusedContainerColor = Studio.colors.card,
+            focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
+        ),
+    )
+}
+
+@Composable
+private fun Pill(label: String, selected: Boolean, onClick: () -> Unit) {
+    FilterChip(
+        selected = selected, onClick = onClick,
+        label = { Text(label, style = MaterialTheme.typography.labelLarge) },
+        shape = RoundedCornerShape(Studio.radius.pill),
+        colors = FilterChipDefaults.filterChipColors(
+            containerColor = Studio.colors.card,
+            labelColor = MaterialTheme.colorScheme.onSurface,
+            selectedContainerColor = MaterialTheme.colorScheme.primary,
+            selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+        ),
+        border = null,
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun BillRow(bill: Bill, client: Client?, totals: BillTotals?, today: Long, onClick: () -> Unit) {
+    val name = client?.name?.ifBlank { null } ?: "No client"
+    val (pillText, pillColor) = billStatus(bill, totals, today)
+    val sub = subLine(bill, totals, today)
+    Row(
+        Modifier.studioCard().pressable(onClickLabel = "Open bill", onClick = onClick)
+            .heightIn(min = Studio.size.rowMin).padding(Studio.space.md),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Avatar(name, size = 44)
+        Spacer(Modifier.width(Studio.space.sm))
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.Top) {
+                Text(name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Spacer(Modifier.width(Studio.space.xs))
+                Text(Money.format(totals?.grandTotal ?: 0L), style = Studio.type.moneyS, color = Studio.colors.figure, maxLines = 1)
+            }
+            Text(
+                (bill.number ?: "Draft") + " · " + Dates.format(bill.issueDate),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (bill.title.isNotBlank()) {
+                Text(bill.title, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Spacer(Modifier.height(Studio.space.xs))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Studio.space.xs), verticalArrangement = Arrangement.spacedBy(Studio.space.xxs)) {
+                StatusPill(pillText, pillColor, Modifier.align(Alignment.CenterVertically))
+                if (sub != null) Text(sub.first, style = Studio.type.moneyXS, color = sub.second, modifier = Modifier.align(Alignment.CenterVertically))
+            }
+        }
     }
 }
 
@@ -347,9 +495,8 @@ private fun subLine(b: Bill, t: BillTotals?, today: Long): Pair<String, Color>? 
         b.status == BillStatus.DRAFT -> null
         t.balance > 0 -> {
             val overdue = b.dueDate != null && b.dueDate < today
-            "Due " + Money.format(t.balance) to (if (overdue) Danger else Warning)
+            (if (overdue) "Overdue · " else "Due ") + Money.format(t.balance) to (if (overdue) Studio.colors.owed else Studio.colors.partial)
         }
-        t.balance == 0L && t.grandTotal > 0 -> "Settled" to Success
         else -> null
     }
 }

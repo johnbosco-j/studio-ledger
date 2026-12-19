@@ -9,7 +9,6 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -17,6 +16,29 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import com.lincyapps.studioledger.ui.bills.editor.EditorSection
+import com.lincyapps.studioledger.ui.components.AccentTile
+import com.lincyapps.studioledger.ui.components.HeroCard
+import com.lincyapps.studioledger.ui.components.IllustratedEmpty
+import com.lincyapps.studioledger.ui.components.SuccessBurst
+import com.lincyapps.studioledger.ui.components.pressable
+import com.lincyapps.studioledger.ui.components.staggerIn
+import com.lincyapps.studioledger.ui.theme.Accent
+import com.lincyapps.studioledger.ui.theme.Accents
+import com.lincyapps.studioledger.ui.theme.Gradients
+import com.lincyapps.studioledger.ui.theme.Studio
+import com.lincyapps.studioledger.ui.theme.bg
+import com.lincyapps.studioledger.ui.theme.fg
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -40,6 +62,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
+import androidx.compose.material.icons.automirrored.outlined.Undo
 import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.Call
 import androidx.compose.material.icons.outlined.CheckCircle
@@ -74,7 +97,6 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -101,11 +123,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -135,18 +154,9 @@ import com.lincyapps.studioledger.ui.components.ChoiceChips
 import com.lincyapps.studioledger.ui.components.ConfirmDialog
 import com.lincyapps.studioledger.ui.components.DateField
 import com.lincyapps.studioledger.ui.components.Field
-import com.lincyapps.studioledger.ui.components.KV
 import com.lincyapps.studioledger.ui.components.MoneyField
-import com.lincyapps.studioledger.ui.components.SectionCard
 import com.lincyapps.studioledger.ui.components.StatusPill
-import com.lincyapps.studioledger.ui.components.payStatusColor
 import com.lincyapps.studioledger.ui.go
-import com.lincyapps.studioledger.ui.theme.Danger
-import com.lincyapps.studioledger.ui.theme.Info
-import com.lincyapps.studioledger.ui.theme.MoneyBig
-import com.lincyapps.studioledger.ui.theme.MoneyStyle
-import com.lincyapps.studioledger.ui.theme.Success
-import com.lincyapps.studioledger.ui.theme.Warning
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -160,14 +170,6 @@ private sealed interface Pending {
     data object Group : Pending
     data object ConvertInvoice : Pending
     data class DeletePayment(val payment: Payment) : Pending
-}
-
-private fun statusLabel(b: Bill, t: BillTotals): Pair<String, Color> = when {
-    b.status == BillStatus.VOID -> "Void" to Color(0xFF8A8F99)
-    b.status == BillStatus.DRAFT -> "Draft" to Color(0xFF8A8F99)
-    b.type == BillType.QUOTATION && b.status == BillStatus.CONVERTED -> "Converted" to Success
-    b.type == BillType.QUOTATION -> "Sent" to Info
-    else -> t.payStatus.label to payStatusColor(t.payStatus)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -207,6 +209,8 @@ fun BillDetailScreen(nav: NavHostController, billId: String) {
     var payOpen by remember { mutableStateOf(false) }
     var issueErrors by remember { mutableStateOf<List<String>>(emptyList()) }
     var busy by remember { mutableStateOf(false) }
+    var burst by remember { mutableStateOf<String?>(null) }
+    var afterBurst by remember { mutableStateOf<(() -> Unit)?>(null) }
 
     // Regenerate the PDF whenever anything printed on it changes.
     LaunchedEffect(bill, data.profile, data.settings, client, data.bookings) {
@@ -243,8 +247,9 @@ fun BillDetailScreen(nav: NavHostController, billId: String) {
         }
     }
 
-    val (stLabel, stColor) = statusLabel(bill, totals)
+    val (stLabel, _) = billStatus(bill, totals, Dates.today())
 
+    Box(Modifier.fillMaxSize()) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbar) },
@@ -253,7 +258,7 @@ fun BillDetailScreen(nav: NavHostController, billId: String) {
                 title = bill.number ?: "Draft",
                 onBack = { nav.popBackStack() },
                 actions = {
-                    if (busy) CircularProgressIndicator(Modifier.size(20.dp).padding(end = 4.dp), strokeWidth = 2.dp)
+                    if (busy) CircularProgressIndicator(Modifier.size(Studio.size.iconSmall), strokeWidth = Studio.size.statusBar)
                     IconButton(onClick = { withPdf { Share.sharePdf(ctx, it, caption = shareCaption(data, bill, totals)) } }) { Icon(Icons.Outlined.Share, "Share PDF") }
                     Box {
                         IconButton(onClick = { menuOpen = true }) { Icon(Icons.Outlined.MoreVert, "More") }
@@ -288,10 +293,10 @@ fun BillDetailScreen(nav: NavHostController, billId: String) {
     ) { inner ->
         LazyColumn(
             Modifier.fillMaxSize().padding(inner),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 112.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(start = Studio.space.gutter, end = Studio.space.gutter, top = Studio.space.xxs, bottom = Studio.space.listBottom),
+            verticalArrangement = Arrangement.spacedBy(Studio.space.sm),
         ) {
-            item(key = "summary") { SummaryCard(bill, totals, kind, stLabel, stColor) }
+            item(key = "summary") { SummaryHero(bill, totals, kind, stLabel, Modifier.staggerIn(0, "hero")) }
 
             if (bill.status == BillStatus.DRAFT) {
                 item(key = "issue") {
@@ -303,7 +308,7 @@ fun BillDetailScreen(nav: NavHostController, billId: String) {
                             issueErrors = errs
                             if (errs.isEmpty()) {
                                 val issued = repo.issueBill(bill)
-                                scope.launch { snackbar.showSnackbar("$kind ${issued.number} issued") }
+                                burst = "Bill ${issued.number.orEmpty()} issued".replace("  ", " ")
                             }
                         },
                         onFix = { nav.go(Routes.billEdit(billId = bill.id)) },
@@ -312,20 +317,20 @@ fun BillDetailScreen(nav: NavHostController, billId: String) {
             }
             if (bill.status == BillStatus.VOID) {
                 item(key = "void") {
-                    Banner(Icons.Outlined.Block, "This $kind is void", "It keeps its number for your records but can no longer be paid or edited.", Danger)
+                    Banner(Icons.Outlined.Block, "This $kind is void", "It keeps its number for your records but can't be paid or edited.", Accents.slate)
                 }
             }
             if (isQuote && bill.status == BillStatus.CONVERTED) {
                 item(key = "converted") {
                     val target = data.bills.firstOrNull { it.id == bill.convertedToId }
-                    Banner(Icons.Outlined.CheckCircle, "Converted to invoice", target?.let { "Open ${it.number ?: "draft invoice"} →" } ?: "The invoice was removed.", Success,
+                    Banner(Icons.Outlined.CheckCircle, "Converted to invoice", target?.let { "Open ${it.number ?: "draft invoice"}" } ?: "The invoice was removed.", Accents.mehendi,
                         onClick = target?.let { { nav.go(Routes.billDetail(it.id)) } })
                 }
             }
             if (!isQuote && bill.sourceQuoteId != null) {
                 val q = data.bills.firstOrNull { it.id == bill.sourceQuoteId }
                 if (q != null) item(key = "fromquote") {
-                    Banner(Icons.Outlined.SwapHoriz, "Created from quotation", "Open ${q.number ?: "draft quotation"} →", Info, onClick = { nav.go(Routes.billDetail(q.id)) })
+                    Banner(Icons.Outlined.SwapHoriz, "Made from a quote", "Open ${q.number ?: "draft quote"}", Accents.plum, onClick = { nav.go(Routes.billDetail(q.id)) })
                 }
             }
 
@@ -369,34 +374,31 @@ fun BillDetailScreen(nav: NavHostController, billId: String) {
 
             if (!isQuote) {
                 item(key = "payments_header") {
-                    Row(Modifier.fillMaxWidth().padding(top = 6.dp, start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("Payments", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                        if (bill.payments.isNotEmpty()) Text("${bill.payments.size} · ${Money.format(totals.paidTotal)}", style = MaterialTheme.typography.labelLarge.merge(MoneyStyle), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+                    BillSectionTitle(
+                        "Payments", modifier = Modifier.padding(horizontal = Studio.space.xxs),
+                        meta = if (bill.payments.isNotEmpty()) "${bill.payments.size} · ${Money.format(totals.paidTotal)} net" else null,
+                    )
                 }
                 if (bill.payments.isEmpty()) {
                     item(key = "payments_empty") {
-                        SectionCard {
-                            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                                Icon(Icons.Outlined.Payments, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(32.dp))
-                                Spacer(Modifier.height(8.dp))
-                                Text("No payments yet", style = MaterialTheme.typography.titleSmall)
-                                Text(
-                                    if (bill.status == BillStatus.ISSUED) "Record an advance or full payment to send a receipt." else "Issue this invoice to start recording payments.",
-                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
-                                )
+                        Box(Modifier.studioCard()) {
+                            IllustratedEmpty(
+                                icon = Icons.Outlined.Payments, accent = Accents.mehendi,
+                                title = "No payments yet",
+                                hint = if (bill.status == BillStatus.ISSUED) "Record an advance or full payment to send a receipt." else "Issue this invoice to start recording payments.",
+                            ) {
                                 if (bill.status == BillStatus.ISSUED && totals.balance > 0) {
-                                    Spacer(Modifier.height(10.dp))
-                                    Button(onClick = { payOpen = true }) { Text("Record payment") }
+                                    Button(onClick = { payOpen = true }, modifier = Modifier.heightIn(min = Studio.space.touch)) { Text("Record payment") }
                                 }
                             }
                         }
                     }
                 } else {
-                    items(bill.payments.sortedByDescending { it.date }, key = { "pay_" + it.id }) { p ->
+                    itemsIndexed(bill.payments.sortedByDescending { it.date }, key = { _, p -> "pay_" + p.id }) { i, p ->
                         PaymentRow(
                             p = p,
-                            onShare = if (p.kind != PayKind.TRIAL_CREDIT) ({ shareReceipt(bill, p) }) else null,
+                            modifier = Modifier.animateItem().staggerIn(i, p.id),
+                            onShare = if (p.kind != PayKind.TRIAL_CREDIT && p.amountPaise > 0) ({ shareReceipt(bill, p) }) else null,
                             onDelete = if (bill.status != BillStatus.VOID) ({ pending = Pending.DeletePayment(p) }) else null,
                         )
                     }
@@ -405,14 +407,20 @@ fun BillDetailScreen(nav: NavHostController, billId: String) {
 
             if (bill.notes.isNotBlank() || bill.terms.isNotBlank()) {
                 item(key = "notes") {
-                    SectionCard(title = "Notes & terms") {
+                    EditorSection(title = "Notes and terms") {
                         if (bill.notes.isNotBlank()) Text(bill.notes, style = MaterialTheme.typography.bodyMedium)
-                        if (bill.notes.isNotBlank() && bill.terms.isNotBlank()) Spacer(Modifier.height(8.dp))
+                        if (bill.notes.isNotBlank() && bill.terms.isNotBlank()) Spacer(Modifier.height(Studio.space.xs))
                         if (bill.terms.isNotBlank()) Text(bill.terms, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 6, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
         }
+    }
+    SuccessBurst(message = burst.orEmpty(), visible = burst != null) {
+        burst = null
+        afterBurst?.invoke()
+        afterBurst = null
+    }
     }
 
     // ---------- dialogs & sheets ----------
@@ -455,7 +463,12 @@ fun BillDetailScreen(nav: NavHostController, billId: String) {
                 }
             },
         )
-        is Pending.DeletePayment -> ConfirmDialog(
+        is Pending.DeletePayment -> if (pd.payment.amountPaise < 0) ConfirmDialog(
+            title = "Delete this refund?",
+            text = "The refund of ${Money.format(-pd.payment.amountPaise)} on ${Dates.format(pd.payment.date)} will be removed and the balance goes down again.",
+            confirm = "Delete", destructive = true, onDismiss = { pending = null },
+            onConfirm = { repo.deletePayment(bill.id, pd.payment.id); scope.launch { snackbar.showSnackbar("Refund deleted") } },
+        ) else ConfirmDialog(
             title = "Delete this payment?",
             text = "${Money.format(pd.payment.amountPaise)} received on ${Dates.format(pd.payment.date)}${pd.payment.receiptNo?.let { " (receipt $it)" }.orEmpty()} will be removed. The receipt number is not reused.",
             confirm = "Delete", destructive = true, onDismiss = { pending = null },
@@ -473,13 +486,16 @@ fun BillDetailScreen(nav: NavHostController, billId: String) {
                 val updated = repo.addPayment(bill.id, p)
                 val saved = updated?.payments?.firstOrNull { it.id == p.id }
                 if (updated != null && saved != null) {
-                    scope.launch {
-                        val r = snackbar.showSnackbar(
-                            message = "${Money.format(saved.amountPaise)} recorded" + (saved.receiptNo?.let { " · $it" } ?: ""),
-                            actionLabel = "Share receipt", withDismissAction = true, duration = SnackbarDuration.Long,
-                        )
-                        if (r == SnackbarResult.ActionPerformed) shareReceipt(updated, saved)
+                    afterBurst = {
+                        scope.launch {
+                            val r = snackbar.showSnackbar(
+                                message = "${Money.format(saved.amountPaise)} recorded" + (saved.receiptNo?.let { " · $it" } ?: ""),
+                                actionLabel = "Share receipt", withDismissAction = true, duration = SnackbarDuration.Long,
+                            )
+                            if (r == SnackbarResult.ActionPerformed) shareReceipt(updated, saved)
+                        }
                     }
+                    burst = "Payment saved"
                 }
             },
         )
@@ -507,122 +523,135 @@ private fun duplicate(b: Bill, data: AppData): Bill {
 
 // ---------------------------------------------------------------- pieces
 
+/** The one hero: balance due (or the total once paid / for quotes), on the wedding-night gradient. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SummaryCard(bill: Bill, t: BillTotals, kind: String, label: String, color: Color) {
+private fun SummaryHero(bill: Bill, t: BillTotals, kind: String, label: String, modifier: Modifier = Modifier) {
     val isQuote = bill.type == BillType.QUOTATION
-    Surface(
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)),
-        modifier = Modifier.fillMaxWidth(),
+    val issuedInvoice = !isQuote && bill.status == BillStatus.ISSUED
+    val owing = issuedInvoice && t.balance > 0
+    val heroLabel = when {
+        isQuote -> "Quote total"
+        bill.status == BillStatus.DRAFT -> "Draft total"
+        bill.status == BillStatus.VOID -> "Void total"
+        owing -> "Balance due"
+        t.grandTotal > 0 && t.balance <= 0 -> "Paid in full"
+        else -> "Total"
+    }
+    val figure = if (owing) t.balance else t.grandTotal
+    val soft = Gradients.onHeroSoft
+    HeroCard(
+        modifier = modifier.semantics(mergeDescendants = true) {
+            contentDescription = "$kind ${bill.number ?: "draft"}, $label. $heroLabel ${Money.format(figure, alwaysDecimals = figure % 100 != 0L)}." +
+                (if (!isQuote) " Total ${Money.format(t.grandTotal)}, paid ${Money.format(t.paidTotal)}." else "")
+        },
     ) {
-        Column(Modifier.padding(18.dp)) {
+        Column(Modifier.padding(Studio.space.xl)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    kind.uppercase() + (if (bill.title.isNotBlank()) "  ·  " + bill.title.uppercase() else ""),
-                    style = MaterialTheme.typography.labelMedium, letterSpacing = 1.sp,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    kind + (if (bill.title.isNotBlank()) " · " + bill.title else ""),
+                    style = MaterialTheme.typography.labelLarge, color = soft, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis,
                 )
-                StatusPill(label, color)
+                Spacer(Modifier.width(Studio.space.xs))
+                StatusPill(label, Gradients.onHero)
             }
-            Spacer(Modifier.height(10.dp))
-            Text("Grand total", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(Money.format(t.grandTotal, alwaysDecimals = t.grandTotal % 100 != 0L), style = MoneyBig.copy(fontSize = 32.sp), color = MaterialTheme.colorScheme.onSurface)
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(Studio.space.md))
+            Text(heroLabel, style = MaterialTheme.typography.titleMedium, color = soft)
+            HeroFigure(Money.format(figure, alwaysDecimals = figure % 100 != 0L))
             Text(
-                "Issued ${Dates.format(bill.issueDate)}" + (bill.dueDate?.let { (if (isQuote) " · valid until " else " · due ") + Dates.format(it) } ?: ""),
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                "Issued ${Dates.format(bill.issueDate)}" + (bill.dueDate?.let { (if (isQuote) " · valid till " else " · due ") + Dates.format(it) } ?: ""),
+                style = MaterialTheme.typography.bodySmall, color = soft,
             )
             if (!isQuote) {
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(Studio.space.md))
                 if (t.grandTotal > 0) {
                     val frac = (t.paidTotal.toFloat() / t.grandTotal.toFloat()).coerceIn(0f, 1f)
-                    Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.surface.copy(alpha = 0.8f))) {
-                        Box(Modifier.fillMaxWidth(frac).height(6.dp).clip(RoundedCornerShape(50)).background(if (t.balance <= 0) Success else MaterialTheme.colorScheme.primary))
+                    Box(Modifier.fillMaxWidth().height(Studio.space.xs).clip(RoundedCornerShape(Studio.radius.pill)).background(Gradients.onHero.copy(alpha = 0.22f))) {
+                        Box(Modifier.fillMaxWidth(frac).height(Studio.space.xs).clip(RoundedCornerShape(Studio.radius.pill)).background(if (t.balance <= 0) Gradients.zari else Gradients.onHero))
                     }
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(Studio.space.md))
                 }
-                Row(Modifier.fillMaxWidth()) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Paid", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(Money.format(t.paidTotal), style = MaterialTheme.typography.titleMedium.merge(MoneyStyle), color = Success)
-                    }
-                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
-                        Text("Balance due", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        if (t.balance <= 0 && t.grandTotal > 0) Text("Fully paid", style = MaterialTheme.typography.titleMedium, color = Success)
-                        else Text(Money.format(t.balance), style = MaterialTheme.typography.titleMedium.merge(MoneyStyle), color = if (t.balance > 0) Danger else Info)
-                    }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(Studio.space.xxl), verticalArrangement = Arrangement.spacedBy(Studio.space.sm)) {
+                    HeroMini("Total", t.grandTotal)
+                    HeroMini("Paid", t.paidTotal)
                 }
             }
-            if (t.discountTotal > 0 || t.tax > 0) {
-                Spacer(Modifier.height(10.dp))
-                HorizontalDivider(color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
-                Spacer(Modifier.height(6.dp))
-                KV("Subtotal", Money.format(t.subtotal))
-                if (t.billDiscount > 0) KV("Discount", "−" + Money.format(t.billDiscount))
-                if (t.tax > 0) KV("GST", Money.format(t.tax))
-                if (t.roundOff != 0L) KV("Round off", (if (t.roundOff > 0) "+" else "−") + Money.format(kotlin.math.abs(t.roundOff), alwaysDecimals = true))
+            if (t.discountTotal > 0 || t.tax > 0 || t.roundOff != 0L) {
+                Spacer(Modifier.height(Studio.space.md))
+                Box(Modifier.fillMaxWidth().height(Studio.size.hairline).background(Gradients.onHero.copy(alpha = 0.22f)))
+                Spacer(Modifier.height(Studio.space.xs))
+                HeroKV("Subtotal", Money.format(t.subtotal))
+                if (t.billDiscount > 0) HeroKV("Discount", "−" + Money.format(t.billDiscount))
+                if (t.tax > 0) HeroKV("GST", Money.format(t.tax))
+                if (t.roundOff != 0L) HeroKV("Round off", (if (t.roundOff > 0) "+" else "−") + Money.format(kotlin.math.abs(t.roundOff), alwaysDecimals = true))
             }
         }
     }
 }
 
 @Composable
+private fun HeroKV(label: String, value: String) {
+    Row(Modifier.fillMaxWidth().padding(vertical = Studio.space.xxs / 2), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = Gradients.onHeroSoft, modifier = Modifier.weight(1f))
+        Text(value, style = Studio.type.moneyS, color = Gradients.onHero)
+    }
+}
+
+@Composable
 private fun IssueCard(nextNumber: String, kind: String, errors: List<String>, onIssue: () -> Unit, onFix: () -> Unit) {
-    SectionCard {
+    EditorSection {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Outlined.Verified, null, tint = MaterialTheme.colorScheme.primary)
-            Spacer(Modifier.width(10.dp))
+            AccentTile(Icons.Outlined.Verified, Accents.sindoor)
+            Spacer(Modifier.width(Studio.space.sm))
             Column(Modifier.weight(1f)) {
-                Text("This $kind is a draft", style = MaterialTheme.typography.titleSmall)
-                Text("Issuing assigns the next number: $nextNumber", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("This ${kind.lowercase()} is a draft", style = MaterialTheme.typography.titleMedium)
+                Text("Issuing gives it the next number: $nextNumber", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         AnimatedVisibility(errors.isNotEmpty()) {
             Column(
-                Modifier.padding(top = 12.dp).fillMaxWidth().clip(MaterialTheme.shapes.small)
-                    .background(MaterialTheme.colorScheme.error.copy(alpha = 0.08f)).padding(12.dp),
+                Modifier.padding(top = Studio.space.sm).fillMaxWidth().clip(RoundedCornerShape(Studio.radius.tile))
+                    .background(MaterialTheme.colorScheme.error.copy(alpha = 0.08f)).padding(Studio.space.sm),
             ) {
                 Text("Fix these before issuing", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.error)
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(Studio.space.xxs))
                 errors.forEach { e ->
-                    Row(Modifier.padding(vertical = 2.dp)) {
-                        Icon(Icons.Outlined.ErrorOutline, null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(16.dp).padding(top = 2.dp))
-                        Spacer(Modifier.width(6.dp))
+                    Row(Modifier.padding(vertical = Studio.space.xxs / 2)) {
+                        Icon(Icons.Outlined.ErrorOutline, null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(Studio.size.iconSmall))
+                        Spacer(Modifier.width(Studio.space.xs))
                         Text(e, style = MaterialTheme.typography.bodySmall)
                     }
                 }
-                TextButton(onClick = onFix, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 0.dp)) { Text("Open editor") }
+                TextButton(onClick = onFix) { Text("Open editor") }
             }
         }
-        Spacer(Modifier.height(12.dp))
-        Button(onClick = onIssue, modifier = Modifier.fillMaxWidth().height(50.dp), shape = MaterialTheme.shapes.small) {
-            Icon(Icons.Outlined.CheckCircle, null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.height(Studio.space.sm))
+        Button(onClick = onIssue, modifier = Modifier.fillMaxWidth().heightIn(min = Studio.space.touch)) {
+            Icon(Icons.Outlined.CheckCircle, null, modifier = Modifier.size(Studio.size.iconSmall))
+            Spacer(Modifier.width(Studio.space.xs))
             Text("Issue & assign number")
         }
     }
 }
 
 @Composable
-private fun Banner(icon: ImageVector, title: String, text: String, color: Color, onClick: (() -> Unit)? = null) {
-    Surface(
-        shape = MaterialTheme.shapes.medium, color = color.copy(alpha = 0.08f),
-        border = BorderStroke(1.dp, color.copy(alpha = 0.25f)),
-        modifier = Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clip(MaterialTheme.shapes.medium).clickable(onClick = onClick) else Modifier),
+private fun Banner(icon: ImageVector, title: String, text: String, accent: Accent, onClick: (() -> Unit)? = null) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(Studio.radius.card)).background(accent.bg())
+            .then(if (onClick != null) Modifier.pressable(onClickLabel = title, onClick = onClick) else Modifier)
+            .heightIn(min = Studio.space.touch).padding(Studio.space.md),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, null, tint = color)
-            Spacer(Modifier.width(12.dp))
-            Column {
-                Text(title, style = MaterialTheme.typography.titleSmall, color = color)
-                Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+        Icon(icon, null, tint = accent.fg())
+        Spacer(Modifier.width(Studio.space.sm))
+        Column {
+            Text(title, style = MaterialTheme.typography.titleSmall, color = accent.fg())
+            Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
 
-private data class Action(val label: String, val icon: ImageVector, val highlight: Boolean = false, val onClick: () -> Unit)
+private data class Action(val label: String, val icon: ImageVector, val accent: Accent, val onClick: () -> Unit)
 
 @Composable
 private fun ActionsGrid(
@@ -633,28 +662,19 @@ private fun ActionsGrid(
     val isQuote = bill.type == BillType.QUOTATION
     val live = bill.status != BillStatus.VOID
     val actions = buildList {
-        if (!isQuote && bill.status == BillStatus.ISSUED && totals.balance > 0) add(Action("Record payment", Icons.Outlined.Payments, true, onRecordPayment))
-        if (isQuote && (bill.status == BillStatus.ISSUED || bill.status == BillStatus.DRAFT)) add(Action("Convert to invoice", Icons.Outlined.SwapHoriz, true, onConvertInvoice))
-        add(Action("Share PDF", Icons.Outlined.PictureAsPdf, onClick = onSharePdf))
-        add(Action("WhatsApp PDF", Icons.Outlined.Share, onClick = onWhatsAppPdf))
-        add(Action("WhatsApp text", Icons.AutoMirrored.Outlined.Chat, onClick = onWhatsAppMsg))
-        add(Action("Print", Icons.Outlined.Print, onClick = onPrint))
-        if (!isQuote && live && totals.balance > 0) add(Action("Reminder", Icons.Outlined.NotificationsActive, onClick = onReminder))
-        if (isQuote && live) add(Action(if (hasBooking) "Open booking" else "Make booking", Icons.Outlined.EventAvailable, onClick = onConvertBooking))
+        if (!isQuote && bill.status == BillStatus.ISSUED && totals.balance > 0) add(Action("Record payment", Icons.Outlined.Payments, Accents.mehendi, onRecordPayment))
+        if (isQuote && (bill.status == BillStatus.ISSUED || bill.status == BillStatus.DRAFT)) add(Action("Make invoice", Icons.Outlined.SwapHoriz, Accents.plum, onConvertInvoice))
+        add(Action("Share PDF", Icons.Outlined.PictureAsPdf, Accents.sindoor, onSharePdf))
+        add(Action("WhatsApp PDF", Icons.Outlined.Share, Accents.peacock, onWhatsAppPdf))
+        add(Action("WhatsApp text", Icons.AutoMirrored.Outlined.Chat, Accents.rose, onWhatsAppMsg))
+        add(Action("Print", Icons.Outlined.Print, Accents.slate, onPrint))
+        if (!isQuote && live && totals.balance > 0) add(Action("Send reminder", Icons.Outlined.NotificationsActive, Accents.haldi, onReminder))
+        if (isQuote && live) add(Action(if (hasBooking) "Open booking" else "Make booking", Icons.Outlined.EventAvailable, Accents.clay, onConvertBooking))
     }
-    val primary = actions.filter { it.highlight }
-    val rest = actions.filterNot { it.highlight }
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        primary.forEach { a ->
-            Button(onClick = a.onClick, modifier = Modifier.fillMaxWidth().height(52.dp), shape = MaterialTheme.shapes.small) {
-                Icon(a.icon, null, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(a.label, fontSize = 15.sp)
-            }
-        }
-        rest.chunked(3).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                row.forEach { a -> ActionTile(a, Modifier.weight(1f)) }
+    Column(verticalArrangement = Arrangement.spacedBy(Studio.space.sm)) {
+        actions.chunked(3).forEachIndexed { r, row ->
+            Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(Studio.space.sm)) {
+                row.forEachIndexed { c, a -> ActionTile(a, Modifier.weight(1f).fillMaxHeight().staggerIn(r * 3 + c + 1, a.label)) }
                 repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
@@ -663,65 +683,65 @@ private fun ActionsGrid(
 
 @Composable
 private fun ActionTile(a: Action, modifier: Modifier) {
-    Surface(
-        onClick = a.onClick, modifier = modifier.height(78.dp), shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    Column(
+        modifier.clip(RoundedCornerShape(Studio.radius.card)).background(Studio.colors.card)
+            .pressable(onClickLabel = a.label, onClick = a.onClick)
+            .heightIn(min = Studio.size.rowMin)
+            .padding(horizontal = Studio.space.xxs, vertical = Studio.space.sm)
+            .semantics(mergeDescendants = true) {},
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
     ) {
-        Column(Modifier.fillMaxSize().padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-            Box(Modifier.size(32.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
-                Icon(a.icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-            }
-            Spacer(Modifier.height(6.dp))
-            Text(a.label, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
-        }
+        AccentTile(a.icon, a.accent)
+        Spacer(Modifier.height(Studio.space.xs))
+        Text(a.label, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurface)
     }
 }
 
 @Composable
 private fun PreviewCard(state: PreviewState?, loading: Boolean, error: Boolean, onOpen: () -> Unit, onGroup: (() -> Unit)?) {
-    SectionCard(title = "PDF preview", action = {
+    EditorSection(title = "PDF preview", trailing = {
         if (state != null) Text("Tap to zoom", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }) {
         if (state?.fit?.tooManyLines == true) {
             Row(
-                Modifier.fillMaxWidth().padding(bottom = 10.dp).clip(MaterialTheme.shapes.small).background(Warning.copy(alpha = 0.1f)).padding(horizontal = 12.dp, vertical = 8.dp),
+                Modifier.fillMaxWidth().padding(bottom = Studio.space.sm).clip(RoundedCornerShape(Studio.radius.tile)).background(Accents.haldi.bg())
+                    .padding(horizontal = Studio.space.sm, vertical = Studio.space.xs),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("Too many lines for one page — ${state.fit.collapsedLines} were combined. Group similar items?", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                Text("Too many lines for one page, so ${state.fit.collapsedLines} were combined. Group similar items?", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
                 if (onGroup != null) TextButton(onClick = onGroup) { Text("Group") }
             }
         }
         Box(
             Modifier.fillMaxWidth().aspectRatio(595f / 842f)
-                .shadow(6.dp, RoundedCornerShape(6.dp))
-                .clip(RoundedCornerShape(6.dp))
+                .shadow(Studio.elevation.floating, RoundedCornerShape(Studio.radius.field))
+                .clip(RoundedCornerShape(Studio.radius.field))
                 .background(Color.White)
-                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(6.dp))
-                .clickable(enabled = state != null, onClick = onOpen),
+                .clickable(enabled = state != null, onClickLabel = "Zoom PDF", onClick = onOpen),
             contentAlignment = Alignment.Center,
         ) {
             Crossfade(targetState = state?.bitmap, label = "pdf") { bmp ->
                 if (bmp != null) {
                     Image(bmp.asImageBitmap(), "Bill PDF preview", Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
                 } else if (error) {
-                    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                        Icon(Icons.Outlined.ErrorOutline, null, tint = Danger)
-                        Spacer(Modifier.height(6.dp))
-                        Text("Preview unavailable", style = MaterialTheme.typography.bodySmall, color = Color(0xFF5B6170))
+                    Column(Modifier.fillMaxSize().padding(Studio.space.md), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                        Icon(Icons.Outlined.ErrorOutline, null, tint = Accents.sindoor.strong)
+                        Spacer(Modifier.height(Studio.space.xs))
+                        Text("Preview didn't load. Sharing still works.", style = MaterialTheme.typography.bodySmall, color = Accents.slate.strong, textAlign = TextAlign.Center)
                     }
                 } else {
                     Shimmer()
                 }
             }
             if (loading && state != null) {
-                CircularProgressIndicator(Modifier.align(Alignment.TopEnd).padding(10.dp).size(18.dp), strokeWidth = 2.dp)
+                CircularProgressIndicator(Modifier.align(Alignment.TopEnd).padding(Studio.space.sm).size(Studio.size.iconSmall), strokeWidth = Studio.size.statusBar)
             }
             if (state != null) {
                 Box(
-                    Modifier.align(Alignment.BottomEnd).padding(10.dp).size(34.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)),
+                    Modifier.align(Alignment.BottomEnd).padding(Studio.space.sm).size(Studio.size.chip).clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)),
                     contentAlignment = Alignment.Center,
-                ) { Icon(Icons.Outlined.ZoomIn, "Zoom", tint = Color.White, modifier = Modifier.size(18.dp)) }
+                ) { Icon(Icons.Outlined.ZoomIn, null, tint = Color.White, modifier = Modifier.size(Studio.size.iconSmall)) }
             }
         }
     }
@@ -731,83 +751,111 @@ private fun PreviewCard(state: PreviewState?, loading: Boolean, error: Boolean, 
 private fun Shimmer() {
     val tr = rememberInfiniteTransition(label = "shimmer")
     val a by tr.animateFloat(0.35f, 0.85f, infiniteRepeatable(tween(850), RepeatMode.Reverse), label = "a")
-    Column(Modifier.fillMaxSize().padding(22.dp).alpha(a), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        val c = Color(0xFFEDE6E2)
+    // The PDF page is always white paper, so the placeholder uses the light accent tints in both themes.
+    val c = Accents.slate.tint
+    Column(Modifier.fillMaxSize().padding(Studio.space.xl).alpha(a), verticalArrangement = Arrangement.spacedBy(Studio.space.sm)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(36.dp).clip(RoundedCornerShape(6.dp)).background(c))
-            Spacer(Modifier.width(10.dp))
-            Box(Modifier.width(110.dp).height(12.dp).clip(RoundedCornerShape(4.dp)).background(c))
-            Spacer(Modifier.weight(1f))
-            Box(Modifier.width(70.dp).height(14.dp).clip(RoundedCornerShape(4.dp)).background(c))
+            Box(Modifier.size(Studio.size.chip).clip(RoundedCornerShape(Studio.radius.field)).background(c))
+            Spacer(Modifier.width(Studio.space.sm))
+            Box(Modifier.weight(1f).height(Studio.space.sm).clip(RoundedCornerShape(Studio.space.xxs)).background(c))
+            Spacer(Modifier.width(Studio.space.xl))
+            Box(Modifier.weight(0.6f).height(Studio.space.md).clip(RoundedCornerShape(Studio.space.xxs)).background(c))
         }
-        Box(Modifier.fillMaxWidth().height(2.dp).background(c))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Box(Modifier.weight(1f).height(54.dp).clip(RoundedCornerShape(6.dp)).background(c))
-            Box(Modifier.weight(1f).height(54.dp).clip(RoundedCornerShape(6.dp)).background(c))
+        Box(Modifier.fillMaxWidth().height(Studio.size.hairline * 2).background(c))
+        Row(horizontalArrangement = Arrangement.spacedBy(Studio.space.sm)) {
+            Box(Modifier.weight(1f).height(Studio.size.rowCompact).clip(RoundedCornerShape(Studio.radius.field)).background(c))
+            Box(Modifier.weight(1f).height(Studio.size.rowCompact).clip(RoundedCornerShape(Studio.radius.field)).background(c))
         }
-        repeat(6) { Box(Modifier.fillMaxWidth().height(12.dp).clip(RoundedCornerShape(4.dp)).background(c)) }
-        Box(Modifier.align(Alignment.End).width(130.dp).height(40.dp).clip(RoundedCornerShape(6.dp)).background(c))
+        repeat(6) { Box(Modifier.fillMaxWidth().height(Studio.space.sm).clip(RoundedCornerShape(Studio.space.xxs)).background(c)) }
         Spacer(Modifier.weight(1f))
-        Text("Preparing PDF…", style = MaterialTheme.typography.labelSmall, color = Color(0xFF8A8F99), modifier = Modifier.align(Alignment.CenterHorizontally))
+        Text("Preparing PDF…", style = MaterialTheme.typography.labelSmall, color = Accents.slate.strong, modifier = Modifier.align(Alignment.CenterHorizontally))
     }
 }
 
 @Composable
 private fun ClientCard(client: Client?, onOpen: () -> Unit, onCall: () -> Unit, onWhatsApp: () -> Unit) {
-    SectionCard(title = "Client") {
+    EditorSection(title = "Client") {
         if (client == null) {
             Text("No client linked. Edit the bill to choose one.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            return@SectionCard
+            return@EditorSection
         }
-        Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable(onClick = onOpen).padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(Studio.radius.tile)).pressable(onClickLabel = "Open client", onClick = onOpen)
+                .heightIn(min = Studio.space.touch).padding(vertical = Studio.space.xxs),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Avatar(client.name, size = 46)
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(Studio.space.sm))
             Column(Modifier.weight(1f)) {
-                Text(client.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(client.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 val sub = listOf(client.phone, client.city).filter { it.isNotBlank() }.joinToString(" · ")
                 if (sub.isNotBlank()) Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (client.phone.isNotBlank()) {
-                RoundIcon(Icons.Outlined.Call, "Call", onCall)
-                Spacer(Modifier.width(8.dp))
-                RoundIcon(Icons.AutoMirrored.Outlined.Chat, "WhatsApp", onWhatsApp, Success)
+                RoundIcon(Icons.Outlined.Call, "Call ${client.name}", onCall, Accents.peacock)
+                RoundIcon(Icons.AutoMirrored.Outlined.Chat, "Message ${client.name} on WhatsApp", onWhatsApp, Accents.mehendi)
             }
         }
     }
 }
 
 @Composable
-private fun RoundIcon(icon: ImageVector, desc: String, onClick: () -> Unit, tint: Color = MaterialTheme.colorScheme.primary) {
-    Surface(onClick = onClick, shape = CircleShape, color = tint.copy(alpha = 0.12f), modifier = Modifier.size(42.dp)) {
-        Box(contentAlignment = Alignment.Center) { Icon(icon, desc, tint = tint, modifier = Modifier.size(20.dp)) }
+private fun RoundIcon(icon: ImageVector, desc: String, onClick: () -> Unit, accent: Accent) {
+    IconButton(onClick = onClick) {
+        Box(Modifier.size(Studio.size.avatar).clip(CircleShape).background(accent.bg()), contentAlignment = Alignment.Center) {
+            Icon(icon, desc, tint = accent.fg(), modifier = Modifier.size(Studio.size.iconSmall))
+        }
     }
 }
 
 @Composable
-private fun PaymentRow(p: Payment, onShare: (() -> Unit)?, onDelete: (() -> Unit)?) {
-    Surface(
-        shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), modifier = Modifier.fillMaxWidth(),
+private fun PaymentRow(p: Payment, modifier: Modifier, onShare: (() -> Unit)?, onDelete: (() -> Unit)?) {
+    val refund = p.amountPaise < 0
+    val trial = p.kind == PayKind.TRIAL_CREDIT
+    val accent = when {
+        refund -> Accents.sindoor
+        trial -> Accents.haldi
+        else -> payMethodAccent(p.method)
+    }
+    val amountText = if (refund) "−" + Money.format(-p.amountPaise) else Money.format(p.amountPaise)
+    Row(
+        modifier.studioCard().padding(start = Studio.space.md, top = Studio.space.sm, bottom = Studio.space.sm, end = Studio.space.xxs),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(Modifier.padding(start = 14.dp, top = 12.dp, bottom = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(40.dp).clip(CircleShape).background(Success.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
-                Icon(if (p.kind == PayKind.TRIAL_CREDIT) Icons.Outlined.Verified else Icons.AutoMirrored.Outlined.ReceiptLong, null, tint = Success, modifier = Modifier.size(20.dp))
+        AccentTile(
+            when {
+                refund -> Icons.AutoMirrored.Outlined.Undo
+                trial -> Icons.Outlined.Verified
+                else -> payMethodIcon(p.method)
+            },
+            accent,
+        )
+        Spacer(Modifier.width(Studio.space.sm))
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(amountText, style = Studio.type.figureM, color = if (refund) Studio.colors.owed else Studio.colors.figure)
+                if (refund) {
+                    Spacer(Modifier.width(Studio.space.xs))
+                    StatusPill("Refund", Studio.colors.owed)
+                }
             }
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(Money.format(p.amountPaise), style = MaterialTheme.typography.titleMedium.merge(MoneyStyle))
-                val method = if (p.kind == PayKind.TRIAL_CREDIT) "Trial credit" else p.method.label + (if (p.method == PayMethod.UPI && !p.upiApp.isNullOrBlank()) " · ${p.upiApp}" else "")
-                Text("${Dates.format(p.date)} · $method", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                val extra = listOfNotNull(p.receiptNo, p.kind.label.takeIf { p.kind != PayKind.TRIAL_CREDIT }, p.reference.ifBlank { null }).joinToString(" · ")
-                if (extra.isNotBlank()) Text(extra, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val method = when {
+                refund -> "Refund"
+                trial -> "Trial credit"
+                else -> p.method.label + (if (p.method == PayMethod.UPI && !p.upiApp.isNullOrBlank()) " · ${p.upiApp}" else "")
             }
-            if (onShare != null) IconButton(onClick = onShare) { Icon(Icons.Outlined.Share, "Share receipt", tint = MaterialTheme.colorScheme.primary) }
-            if (onDelete != null) IconButton(onClick = onDelete) { Icon(Icons.Outlined.Delete, "Delete payment", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+            Text("${Dates.format(p.date)} · $method", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val extra = listOfNotNull(
+                p.receiptNo, p.kind.label.takeIf { !trial && !refund }, p.reference.ifBlank { null }, p.note.ifBlank { null }.takeIf { refund },
+            ).joinToString(" · ")
+            if (extra.isNotBlank()) Text(extra, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
+        if (onShare != null) IconButton(onClick = onShare) { Icon(Icons.Outlined.Share, "Share receipt", tint = MaterialTheme.colorScheme.primary) }
+        if (onDelete != null) IconButton(onClick = onDelete) { Icon(Icons.Outlined.Delete, if (refund) "Delete refund" else "Delete payment", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun RecordPaymentSheet(balance: Long, nothingPaidYet: Boolean, onDismiss: () -> Unit, onSave: (Payment) -> Unit) {
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -821,43 +869,50 @@ private fun RecordPaymentSheet(balance: Long, nothingPaidYet: Boolean, onDismiss
     var error by remember { mutableStateOf<String?>(null) }
     var presetNonce by remember { mutableIntStateOf(0) } // re-keys MoneyField so preset chips refresh its text
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet, containerColor = MaterialTheme.colorScheme.surfaceContainerLowest) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet, containerColor = Studio.colors.card) {
         Column(
-            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp).imePadding(),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Studio.space.lg).padding(bottom = Studio.space.xl).imePadding(),
+            verticalArrangement = Arrangement.spacedBy(Studio.space.sm),
         ) {
-            Text("Record payment", style = MaterialTheme.typography.titleLarge)
-            Text("Balance due ${Money.format(balance)}", style = MaterialTheme.typography.bodyMedium.merge(MoneyStyle), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Record payment", style = MaterialTheme.typography.headlineSmall)
+            Text("Balance due ${Money.format(balance)}", style = Studio.type.moneyS, color = Studio.colors.owed)
             key(presetNonce) {
                 MoneyField(amount, { amount = it; error = null; if (it == balance && !nothingPaidYet) kind = PayKind.FINAL }, "Amount received")
             }
             AnimatedVisibility(error != null) { Text(error.orEmpty(), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Studio.space.xs)) {
                 listOf(0.25f, 0.5f, 1f).forEach { f ->
                     val v = if (f == 1f) balance else (balance * f).toLong() / 100 * 100
-                    androidx.compose.material3.AssistChip(onClick = { amount = v; error = null; presetNonce++ }, label = { Text(if (f == 1f) "Full" else "${(f * 100).toInt()}%") })
+                    androidx.compose.material3.AssistChip(onClick = { amount = v; error = null; presetNonce++ }, label = { Text(if (f == 1f) "Full balance" else "${(f * 100).toInt()}%") })
                 }
             }
-            SheetLabel("Payment type")
-            ChoiceChips(listOf(PayKind.ADVANCE, PayKind.PART, PayKind.FINAL), kind, { it.label }, { kind = it })
-            SheetLabel("Method")
-            ChoiceChips(PayMethod.entries.toList(), method, { it.label }, { method = it; if (it != PayMethod.UPI) upiApp = null else if (upiApp == null) upiApp = UPI_APPS.first() })
+            SheetLabel("Paid by")
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Studio.space.xs), verticalArrangement = Arrangement.spacedBy(Studio.space.xs)) {
+                PayMethod.entries.forEach { m ->
+                    MethodTile(m, selected = method == m) {
+                        method = m
+                        if (m != PayMethod.UPI) upiApp = null else if (upiApp == null) upiApp = UPI_APPS.first()
+                    }
+                }
+            }
             AnimatedVisibility(method == PayMethod.UPI) {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(Studio.space.xs)) {
                     SheetLabel("UPI app")
                     ChoiceChips(UPI_APPS, upiApp, { it }, { upiApp = it })
                 }
             }
+            SheetLabel("Payment type")
+            ChoiceChips(listOf(PayKind.ADVANCE, PayKind.PART, PayKind.FINAL), kind, { it.label }, { kind = it })
             DateField(date, { it?.let { d -> date = d } }, "Date received")
-            Field(reference, { reference = it }, if (method == PayMethod.UPI) "UPI reference / UTR (optional)" else "Reference (optional)")
+            Field(reference, { reference = it }, if (method == PayMethod.UPI) "UPI reference or UTR (optional)" else "Reference (optional)")
             Field(note, { note = it }, "Note (optional)")
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(Studio.space.xxs))
             Button(
                 onClick = {
                     error = when {
-                        amount <= 0 -> "Enter an amount greater than ₹0."
-                        amount > balance -> "Amount can't be more than the balance of ${Money.format(balance)}."
-                        date > Dates.today() -> "The payment date can't be in the future."
+                        amount <= 0 -> "Enter an amount more than ₹0."
+                        amount > balance -> "That's more than the balance. Enter ${Money.format(balance)} or less."
+                        date > Dates.today() -> "The date is in the future. Pick today or earlier."
                         else -> null
                     }
                     if (error == null) onSave(
@@ -867,11 +922,31 @@ private fun RecordPaymentSheet(balance: Long, nothingPaidYet: Boolean, onDismiss
                         ),
                     )
                 },
-                modifier = Modifier.fillMaxWidth().height(52.dp), shape = MaterialTheme.shapes.small,
-                colors = ButtonDefaults.buttonColors(),
-            ) { Text("Save payment", fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
+                modifier = Modifier.fillMaxWidth().heightIn(min = Studio.space.touch),
+            ) { Text("Save payment", style = MaterialTheme.typography.titleSmall) }
             Spacer(Modifier.navigationBarsPadding())
         }
+    }
+}
+
+/** Payment method as a colour-coded tile: UPI peacock, Cash mehendi, Card plum, Bank haldi. */
+@Composable
+private fun MethodTile(m: PayMethod, selected: Boolean, onClick: () -> Unit) {
+    val acc = payMethodAccent(m)
+    val shape = RoundedCornerShape(Studio.radius.card)
+    Row(
+        Modifier.clip(shape)
+            .background(if (selected) acc.bg() else Studio.colors.sunken)
+            .then(if (selected) Modifier.border(Studio.size.hairline * 2, acc.fg(), shape) else Modifier)
+            .pressable(role = Role.RadioButton, onClick = onClick)
+            .semantics { this.selected = selected }
+            .heightIn(min = Studio.space.touch)
+            .padding(start = Studio.space.xs, end = Studio.space.sm, top = Studio.space.xs, bottom = Studio.space.xs),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        AccentTile(payMethodIcon(m), acc, size = Studio.size.chip)
+        Spacer(Modifier.width(Studio.space.xs))
+        Text(m.label, style = MaterialTheme.typography.labelLarge, color = if (selected) acc.fg() else MaterialTheme.colorScheme.onSurface)
     }
 }
 
@@ -880,15 +955,16 @@ private fun SheetLabel(text: String) {
     Text(text, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
+
 @Composable
 private fun ZoomDialog(bitmap: Bitmap, onClose: () -> Unit) {
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         var scale by remember { mutableFloatStateOf(1f) }
         var offset by remember { mutableStateOf(Offset.Zero) }
-        Box(Modifier.fillMaxSize().background(Color(0xF0111014))) {
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.94f))) {
             Image(
                 bitmap.asImageBitmap(), "PDF page", contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxSize().padding(12.dp)
+                modifier = Modifier.fillMaxSize().padding(Studio.space.sm)
                     .pointerInput(Unit) {
                         detectTapGestures(onDoubleTap = { if (scale > 1.05f) { scale = 1f; offset = Offset.Zero } else scale = 2.5f })
                     }
@@ -905,11 +981,11 @@ private fun ZoomDialog(bitmap: Bitmap, onClose: () -> Unit) {
             )
             IconButton(
                 onClick = onClose,
-                modifier = Modifier.statusBarsPadding().padding(12.dp).align(Alignment.TopEnd).clip(CircleShape).background(Color.White.copy(alpha = 0.15f)),
+                modifier = Modifier.statusBarsPadding().padding(Studio.space.sm).align(Alignment.TopEnd).clip(CircleShape).background(Color.White.copy(alpha = 0.15f)),
             ) { Icon(Icons.Outlined.Close, "Close", tint = Color.White) }
             Text(
                 "Pinch to zoom · double-tap to reset", color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.labelSmall,
-                modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(16.dp),
+                modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(Studio.space.md),
             )
         }
     }

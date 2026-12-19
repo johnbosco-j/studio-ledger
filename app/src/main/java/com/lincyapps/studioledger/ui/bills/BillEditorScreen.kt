@@ -2,9 +2,20 @@ package com.lincyapps.studioledger.ui.bills
 
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -12,6 +23,7 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -22,9 +34,11 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Inventory2
@@ -32,9 +46,11 @@ import androidx.compose.material.icons.outlined.PersonAdd
 import androidx.compose.material.icons.outlined.PostAdd
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -45,7 +61,6 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -60,14 +75,17 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import com.lincyapps.studioledger.data.BillLine
@@ -89,11 +107,12 @@ import com.lincyapps.studioledger.ui.LocalRepo
 import com.lincyapps.studioledger.ui.Routes
 import com.lincyapps.studioledger.ui.bills.editor.CatalogueSheet
 import com.lincyapps.studioledger.ui.bills.editor.DiscountEditor
+import com.lincyapps.studioledger.ui.bills.editor.EditorSection
 import com.lincyapps.studioledger.ui.bills.editor.InfoBanner
 import com.lincyapps.studioledger.ui.bills.editor.LineItemCard
 import com.lincyapps.studioledger.ui.bills.editor.SwitchRow
 import com.lincyapps.studioledger.ui.bills.editor.TotalRow
-import com.lincyapps.studioledger.ui.components.AnimatedMoney
+import com.lincyapps.studioledger.ui.components.AccentTile
 import com.lincyapps.studioledger.ui.components.Avatar
 import com.lincyapps.studioledger.ui.components.BackTopBar
 import com.lincyapps.studioledger.ui.components.ChoiceChips
@@ -102,16 +121,23 @@ import com.lincyapps.studioledger.ui.components.ConfirmDialog
 import com.lincyapps.studioledger.ui.components.DateField
 import com.lincyapps.studioledger.ui.components.Field
 import com.lincyapps.studioledger.ui.components.MoneyField
-import com.lincyapps.studioledger.ui.components.SectionCard
+import com.lincyapps.studioledger.ui.components.SpotIllustration
+import com.lincyapps.studioledger.ui.components.pressable
+import com.lincyapps.studioledger.ui.components.reducedMotion
+import com.lincyapps.studioledger.ui.components.staggerIn
 import com.lincyapps.studioledger.ui.go
-import com.lincyapps.studioledger.ui.theme.Danger
-import com.lincyapps.studioledger.ui.theme.Success
-import com.lincyapps.studioledger.ui.theme.Warning
+import com.lincyapps.studioledger.ui.theme.Accents
+import com.lincyapps.studioledger.ui.theme.Depth
+import com.lincyapps.studioledger.ui.theme.Gradients
+import com.lincyapps.studioledger.ui.theme.Studio
+import com.lincyapps.studioledger.ui.theme.bg
+import com.lincyapps.studioledger.ui.theme.fg
+import com.lincyapps.studioledger.ui.theme.isNight
 import kotlinx.coroutines.launch
 
 private val GST_RATES = listOf(0, 5, 12, 18, 28)
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun BillEditorScreen(nav: NavHostController, billId: String?, type: BillType, clientId: String?) {
     val repo = LocalRepo.current
@@ -263,15 +289,32 @@ fun BillEditorScreen(nav: NavHostController, billId: String?, type: BillType, cl
         finish(out.id, msg.trim())
     }
 
+    // ---------------- add-ons & early start ----------------
+    val categories = remember(data.services) { data.services.associate { it.id to it.category } }
+    val addOns = remember(data.services) {
+        data.services.filter { it.isAddOn && it.active }.sortedWith(compareBy({ it.sortOrder }, { it.name.lowercase() }))
+    }
+    val earlyBefore = data.settings.earlyMorningBeforeMin
+    val booking = data.bookings.firstOrNull { it.id == bill.bookingId }
+    // Early start is only a hint: the fee is never added automatically.
+    val earlyStart = remember(bill.lines, booking, earlyBefore) {
+        val fromBooking = booking?.events?.any { e -> e.startMin != null && e.startMin < earlyBefore } == true
+        fromBooking || bill.lines.any { l -> parseClock(l.subText)?.let { it < earlyBefore } == true }
+    }
+    val earlyAddOn = addOns.firstOrNull { it.name.contains("early", ignoreCase = true) }
+    val showEarlyHint = earlyStart && earlyAddOn != null && bill.lines.none { it.serviceId == earlyAddOn.id }
+
     // ---------------- UI ----------------
     val title = when {
         !isNew && !isDraft -> "Edit ${bill.number ?: docName}"
         !isNew -> "Edit draft $docName"
         isInvoice -> "New invoice"
-        else -> "New quotation"
+        else -> "New quote"
     }
+    val gap = Studio.space.sm
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = { BackTopBar(title, onBack = { if (dirty) showDiscard = true else leave() }) },
         snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
@@ -289,7 +332,8 @@ fun BillEditorScreen(nav: NavHostController, billId: String?, type: BillType, cl
     ) { pad ->
         // Index of the first line item in the lazy list (keep in sync with header items below).
         val showBanner = !isNew && !isDraft
-        val linesStart = (if (showBanner) 1 else 0) + 4
+        val showAddOns = addOns.isNotEmpty() && !readOnly
+        val linesStart = (if (showBanner) 1 else 0) + 4 + (if (showAddOns) 1 else 0)
 
         LaunchedEffect(focusLineId) {
             val id = focusLineId ?: return@LaunchedEffect
@@ -300,33 +344,30 @@ fun BillEditorScreen(nav: NavHostController, billId: String?, type: BillType, cl
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize().consumeWindowInsets(pad).imePadding(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = pad.calculateTopPadding() + 4.dp, bottom = pad.calculateBottomPadding() + 96.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(
+                start = Studio.space.gutter, end = Studio.space.gutter,
+                top = pad.calculateTopPadding() + Studio.space.xxs, bottom = pad.calculateBottomPadding() + Studio.space.xxxl,
+            ),
+            verticalArrangement = Arrangement.spacedBy(gap),
         ) {
             if (showBanner) item(key = "banner") {
                 when (bill.status) {
-                    BillStatus.VOID -> InfoBanner("This $docName is void and can't be changed.", color = Danger)
-                    BillStatus.CONVERTED -> InfoBanner("This quotation was converted. Changes here won't update the invoice.", color = Warning)
+                    BillStatus.VOID -> InfoBanner("This $docName is void and can't be changed.", color = Studio.colors.owed)
+                    BillStatus.CONVERTED -> InfoBanner("This quote was turned into an invoice. Changes here won't update the invoice.", color = Studio.colors.partial)
                     else -> InfoBanner("Editing an issued $docName keeps its number ${bill.number.orEmpty()}.")
                 }
             }
 
             // 1. Header
             item(key = "header") {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = Studio.space.xxs), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(if (isInvoice) "INVOICE" else "QUOTATION", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-                        Text(
-                            bill.number ?: previewNumber,
-                            style = MaterialTheme.typography.headlineSmall,
-                        )
-                        if (bill.number == null) Text("Number is assigned when you issue", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(if (isInvoice) "Invoice" else "Quote", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                        Text(bill.number ?: previewNumber, style = MaterialTheme.typography.headlineMedium)
+                        if (bill.number == null) Text("Number is given when you issue", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     if (bill.lines.isNotEmpty()) {
-                        Column(horizontalAlignment = Alignment.End) {
-                            Text("${bill.lines.size} item${if (bill.lines.size == 1) "" else "s"}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            AnimatedMoney(totals.grandTotal, style = MaterialTheme.typography.titleLarge)
-                        }
+                        Text(plural(bill.lines.size, "item"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
@@ -338,8 +379,8 @@ fun BillEditorScreen(nav: NavHostController, billId: String?, type: BillType, cl
 
             // 3. Details
             item(key = "details") {
-                SectionCard(title = "Details") {
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                EditorSection(title = "Details") {
+                    Row(horizontalArrangement = Arrangement.spacedBy(Studio.space.sm)) {
                         DateField(bill.issueDate, { it?.let { d -> bill = bill.copy(issueDate = d) } }, if (isInvoice) "Invoice date" else "Quote date", Modifier.weight(1f))
                         DateField(
                             bill.dueDate, { bill = bill.copy(dueDate = it) },
@@ -347,15 +388,23 @@ fun BillEditorScreen(nav: NavHostController, billId: String?, type: BillType, cl
                             Modifier.weight(1f), clearable = true,
                         )
                     }
-                    Spacer(Modifier.height(10.dp))
-                    Field(bill.title, { bill = bill.copy(title = it) }, "Occasion / title", placeholder = "e.g. Bridal – Priya & Arjun")
-                    Spacer(Modifier.height(6.dp))
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Spacer(Modifier.height(Studio.space.sm))
+                    Field(bill.title, { bill = bill.copy(title = it) }, "Occasion or title", placeholder = "e.g. Bridal – Priya & Arjun")
+                    Spacer(Modifier.height(Studio.space.xs))
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(Studio.space.xs)) {
                         items(OCCASIONS, key = { it }) { o ->
+                            val acc = Accents.occasion(o)
+                            val on = bill.title.equals(o, true)
                             FilterChip(
-                                selected = bill.title.equals(o, true),
-                                onClick = { bill = bill.copy(title = if (bill.title.equals(o, true)) "" else o) },
+                                selected = on,
+                                onClick = { bill = bill.copy(title = if (on) "" else o) },
                                 label = { Text(o) },
+                                shape = RoundedCornerShape(Studio.radius.pill),
+                                colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = acc.bg(), labelColor = acc.fg(),
+                                    selectedContainerColor = acc.fg(), selectedLabelColor = Studio.colors.card,
+                                ),
+                                border = null,
                             )
                         }
                     }
@@ -364,9 +413,32 @@ fun BillEditorScreen(nav: NavHostController, billId: String?, type: BillType, cl
 
             // 4. Items header
             item(key = "items-header") {
-                Row(Modifier.fillMaxWidth().padding(start = 4.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Items", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                    if (bill.lines.isNotEmpty()) Text("Subtotal ${Money.format(totals.subtotal)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                BillSectionTitle(
+                    "Items", modifier = Modifier.padding(horizontal = Studio.space.xxs),
+                    meta = if (bill.lines.isNotEmpty()) "Subtotal ${Money.format(totals.subtotal)}" else null,
+                )
+            }
+
+            // 4b. Add-ons: one tap adds the line (or +1 qty). Never added automatically.
+            if (showAddOns) item(key = "addons") {
+                Column {
+                    if (showEarlyHint) {
+                        Text(
+                            "Starts before ${Dates.time(earlyBefore)}. Tap ${earlyAddOn!!.name} to add the fee.",
+                            style = MaterialTheme.typography.bodySmall, color = Studio.colors.partial,
+                            modifier = Modifier.padding(start = Studio.space.xxs, bottom = Studio.space.xxs),
+                        )
+                    }
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(Studio.space.xs)) {
+                        items(addOns, key = { it.id }) { s ->
+                            val qty = bill.lines.filter { it.serviceId == s.id }.sumOf { it.qty }
+                            AddOnChip(
+                                name = s.name, rate = s.ratePaise, qty = qty,
+                                highlight = showEarlyHint && s.id == earlyAddOn?.id,
+                                onClick = { addService(s) },
+                            )
+                        }
+                    }
                 }
             }
 
@@ -381,65 +453,66 @@ fun BillEditorScreen(nav: NavHostController, billId: String?, type: BillType, cl
                     onDelete = { deleteLine(l) },
                     onMoveUp = { move(i, i - 1) },
                     onMoveDown = { move(i, i + 1) },
-                    modifier = Modifier.animateItem(),
+                    category = l.serviceId?.let { categories[it] ?: if (data.packages.any { p -> p.id == it }) "Makeup" else null },
+                    modifier = Modifier.animateItem().staggerIn(i, l.id),
                 )
             }
 
             if (bill.lines.isEmpty()) item(key = "items-empty") {
-                Surface(
-                    shape = MaterialTheme.shapes.medium,
-                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
-                    border = BorderStroke(1.dp, if (showErrors) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outlineVariant),
-                    modifier = Modifier.fillMaxWidth().animateItem(),
+                Column(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(Studio.radius.card)).background(Studio.colors.card).padding(Studio.space.lg).animateItem(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Column(Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(Icons.Outlined.Inventory2, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(32.dp))
-                        Spacer(Modifier.height(8.dp))
-                        Text("No items yet", style = MaterialTheme.typography.titleSmall)
-                        Text("Pick services from your catalogue or add a custom item.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+                    SpotIllustration(Icons.Outlined.Inventory2, Accents.sindoor, size = Studio.size.chart / 2)
+                    Spacer(Modifier.height(Studio.space.xs))
+                    Text("No items yet", style = MaterialTheme.typography.headlineSmall)
+                    Text(
+                        if (showErrors) "Add at least one item to issue this $docName." else "Pick services from your list or add your own.",
+                        style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center,
+                        color = if (showErrors) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
 
             // 6. Add buttons
             item(key = "add") {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    FilledTonalButton(onClick = { focusManager.clearFocus(); showCatalogue = true }, enabled = !readOnly, modifier = Modifier.weight(1f).height(48.dp)) {
-                        Icon(Icons.Outlined.PostAdd, null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("From catalogue", maxLines = 1)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Studio.space.sm)) {
+                    FilledTonalButton(onClick = { focusManager.clearFocus(); showCatalogue = true }, enabled = !readOnly, modifier = Modifier.weight(1f).heightIn(min = Studio.space.touch)) {
+                        Icon(Icons.Outlined.PostAdd, null, modifier = Modifier.size(Studio.size.iconSmall))
+                        Spacer(Modifier.width(Studio.space.xs))
+                        Text("Add service")
                     }
-                    OutlinedButton(onClick = ::addCustom, enabled = !readOnly, modifier = Modifier.weight(1f).height(48.dp)) {
-                        Icon(Icons.Outlined.Add, null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Custom item", maxLines = 1)
+                    OutlinedButton(onClick = ::addCustom, enabled = !readOnly, modifier = Modifier.weight(1f).heightIn(min = Studio.space.touch)) {
+                        Icon(Icons.Outlined.Add, null, modifier = Modifier.size(Studio.size.iconSmall))
+                        Spacer(Modifier.width(Studio.space.xs))
+                        Text("Custom item")
                     }
                 }
             }
 
             // 7. Bill discount
             item(key = "discount") {
-                SectionCard(title = "Bill discount") {
+                EditorSection(title = "Bill discount") {
                     DiscountEditor(
                         mode = bill.discountMode, value = bill.discountValue,
                         onChange = { m, v -> bill = bill.copy(discountMode = m, discountValue = v) },
                         maxFlat = totals.subtotal,
                     )
                     if (totals.billDiscount > 0) {
-                        Spacer(Modifier.height(6.dp))
-                        Text("Saves ${Money.format(totals.billDiscount)} on the subtotal", style = MaterialTheme.typography.bodySmall, color = Success)
+                        Spacer(Modifier.height(Studio.space.xs))
+                        Text("Saves ${Money.format(totals.billDiscount)} on the subtotal", style = MaterialTheme.typography.bodySmall, color = Studio.colors.paid)
                     }
                 }
             }
 
             // 8. Tax
             item(key = "tax") {
-                SectionCard(title = "Tax") {
+                EditorSection(title = "Tax") {
                     SwitchRow("Charge GST", bill.gstEnabled, { bill = bill.copy(gstEnabled = it) }, subtitle = if (bill.gstEnabled) null else "Turn on if you're GST registered")
                     if (bill.gstEnabled) {
-                        Spacer(Modifier.height(6.dp))
+                        Spacer(Modifier.height(Studio.space.xs))
                         Text("Rate", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Spacer(Modifier.height(4.dp))
+                        Spacer(Modifier.height(Studio.space.xxs))
                         ChoiceChips(
                             options = GST_RATES,
                             selected = GST_RATES.firstOrNull { it * 100 == bill.gstRateBp },
@@ -450,9 +523,9 @@ fun BillEditorScreen(nav: NavHostController, billId: String?, type: BillType, cl
                             "Prices include GST", bill.gstInclusive, { bill = bill.copy(gstInclusive = it) },
                             subtitle = if (bill.gstInclusive) "Tax is taken out of the item rates" else "Tax is added on top of the item rates",
                         )
-                        Spacer(Modifier.height(6.dp))
+                        Spacer(Modifier.height(Studio.space.xs))
                         PlaceOfSupplyField(bill.placeOfSupplyStateCode) { bill = bill.copy(placeOfSupplyStateCode = it) }
-                        Spacer(Modifier.height(8.dp))
+                        Spacer(Modifier.height(Studio.space.xs))
                         InfoBanner(gstNote(bill.gstRateBp, businessState, bill.placeOfSupplyStateCode, totals.intraState))
                     }
                 }
@@ -460,24 +533,24 @@ fun BillEditorScreen(nav: NavHostController, billId: String?, type: BillType, cl
 
             // 9. Payment received now (new invoices)
             if (allowPayNow) item(key = "paynow") {
-                SectionCard(title = "Payment received now") {
-                    Text("Optional. Recorded with a receipt number when you issue.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(Modifier.height(8.dp))
+                EditorSection(title = "Payment received now") {
+                    Text("Optional. Saved with a receipt number when you issue.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.height(Studio.space.xs))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         key(payFieldKey) { MoneyField(payNow, { payNow = it }, "Amount received", Modifier.weight(1f)) }
                         if (totals.balance > 0) {
-                            Spacer(Modifier.width(8.dp))
+                            Spacer(Modifier.width(Studio.space.xs))
                             TextButton(onClick = { payNow = totals.balance; payFieldKey++ }) { Text("Full") }
                         }
                     }
                     if (payNow > 0 && payNow > totals.balance) {
-                        Text("More than the amount due", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(start = 12.dp, top = 2.dp))
+                        Text("More than the amount due. Lower it to ${Money.format(totals.balance.coerceAtLeast(0))} or less.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(start = Studio.space.sm, top = Studio.space.xxs))
                     }
                     if (payNow > 0) {
-                        Spacer(Modifier.height(10.dp))
+                        Spacer(Modifier.height(Studio.space.sm))
                         ChoiceChips(PayMethod.entries, payMethod, { it.label }, { payMethod = it })
                         if (payMethod == PayMethod.UPI) {
-                            Spacer(Modifier.height(4.dp))
+                            Spacer(Modifier.height(Studio.space.xxs))
                             ChoiceChips(UPI_APPS, payUpiApp, { it }, { payUpiApp = if (payUpiApp == it) null else it })
                         }
                     }
@@ -486,10 +559,10 @@ fun BillEditorScreen(nav: NavHostController, billId: String?, type: BillType, cl
 
             // 10. Summary
             if (bill.lines.isNotEmpty()) item(key = "summary") {
-                SectionCard(title = "Summary") {
+                EditorSection(title = "Summary") {
                     TotalRow("Items total", Money.format(totals.grossTotal))
-                    if (totals.lineDiscountTotal > 0) TotalRow("Item discounts", "−" + Money.format(totals.lineDiscountTotal), color = Success)
-                    if (totals.billDiscount > 0) TotalRow("Bill discount", "−" + Money.format(totals.billDiscount), color = Success)
+                    if (totals.lineDiscountTotal > 0) TotalRow("Item discounts", "−" + Money.format(totals.lineDiscountTotal), color = Studio.colors.paid)
+                    if (totals.billDiscount > 0) TotalRow("Bill discount", "−" + Money.format(totals.billDiscount), color = Studio.colors.paid)
                     if (bill.gstEnabled && totals.tax > 0) {
                         TotalRow("Taxable value", Money.format(totals.taxable))
                         val half = Money.bpToText(bill.gstRateBp.toLong() / 2)
@@ -499,30 +572,65 @@ fun BillEditorScreen(nav: NavHostController, billId: String?, type: BillType, cl
                         } else TotalRow("IGST ${Money.bpToText(bill.gstRateBp.toLong())}%", Money.format(totals.igst))
                     }
                     if (totals.roundOff != 0L) TotalRow("Round off", (if (totals.roundOff > 0) "+" else "−") + Money.format(kotlin.math.abs(totals.roundOff), alwaysDecimals = true))
-                    HorizontalDivider(Modifier.padding(vertical = 6.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                    HorizontalDivider(Modifier.padding(vertical = Studio.space.xs), color = Studio.colors.rule)
                     TotalRow("Grand total", Money.format(totals.grandTotal), strong = true)
                     if (isInvoice) {
-                        if (totals.trialCredit > 0) TotalRow("Trial credit", "−" + Money.format(totals.trialCredit), color = Success)
-                        if (totals.paidExcludingTrial > 0) TotalRow("Paid", "−" + Money.format(totals.paidExcludingTrial), color = Success)
-                        if (allowPayNow && payNow > 0) TotalRow("Received now", "−" + Money.format(payNow), color = Success)
+                        if (totals.trialCredit > 0) TotalRow("Trial credit", "−" + Money.format(totals.trialCredit), color = Studio.colors.paid)
+                        if (totals.paidExcludingTrial > 0) TotalRow("Paid", "−" + Money.format(totals.paidExcludingTrial), color = Studio.colors.paid)
+                        if (allowPayNow && payNow > 0) TotalRow("Received now", "−" + Money.format(payNow), color = Studio.colors.paid)
                         val bal = totals.balance - (if (allowPayNow) payNow else 0L)
-                        if (totals.paidTotal > 0 || payNow > 0) TotalRow("Balance", Money.format(bal), strong = true, color = if (bal > 0) Warning else Success)
+                        if (totals.paidTotal > 0 || payNow > 0) TotalRow("Balance", Money.format(bal), strong = true, color = if (bal > 0) Studio.colors.owed else Studio.colors.paid)
                     }
-                    Spacer(Modifier.height(6.dp))
+                    Spacer(Modifier.height(Studio.space.xs))
                     SwitchRow("Round off to nearest rupee", bill.roundOff, { bill = bill.copy(roundOff = it) })
                 }
             } else item(key = "roundoff") {
-                SectionCard { SwitchRow("Round off to nearest rupee", bill.roundOff, { bill = bill.copy(roundOff = it) }) }
+                EditorSection { SwitchRow("Round off to nearest rupee", bill.roundOff, { bill = bill.copy(roundOff = it) }) }
             }
 
-            // 11. Notes & terms
+            // 11. Notes
             item(key = "notes") {
-                SectionCard(title = "Notes & terms") {
-                    Field(bill.notes, { bill = bill.copy(notes = it) }, "Notes for the client", singleLine = false, minLines = 2, placeholder = "Shown on the ${docName}")
-                    Spacer(Modifier.height(10.dp))
-                    Field(bill.terms, { bill = bill.copy(terms = it) }, "Terms & conditions", singleLine = false, minLines = 3)
-                    if (bill.terms != data.profile.defaultTerms && data.profile.defaultTerms.isNotBlank()) {
-                        TextButton(onClick = { bill = bill.copy(terms = data.profile.defaultTerms) }) { Text("Reset to default terms") }
+                EditorSection(title = "Notes") {
+                    Field(bill.notes, { bill = bill.copy(notes = it) }, "Note for the client", singleLine = false, minLines = 2, placeholder = "Printed on the $docName")
+                }
+            }
+
+            // 12. Terms with policy picker
+            item(key = "terms") {
+                EditorSection(
+                    title = "Terms",
+                    trailing = { TextButton(onClick = { focusManager.clearFocus(); nav.go(Routes.POLICIES) }) { Text("Edit policies") } },
+                ) {
+                    if (data.policies.isNotEmpty()) {
+                        Text("Tap a policy to use its text", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.height(Studio.space.xxs))
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(Studio.space.xs)) {
+                            data.policies.forEach { p ->
+                                val on = bill.terms.trim() == p.text.trim()
+                                FilterChip(
+                                    selected = on,
+                                    onClick = {
+                                        bill = bill.copy(terms = p.text)
+                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    },
+                                    label = { Text(p.title) },
+                                    leadingIcon = if (on) ({ Icon(Icons.Outlined.Check, null, modifier = Modifier.size(Studio.size.iconSmall)) }) else null,
+                                    shape = RoundedCornerShape(Studio.radius.pill),
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        containerColor = Accents.plum.bg(), labelColor = Accents.plum.fg(),
+                                        selectedContainerColor = Accents.plum.fg(), selectedLabelColor = Studio.colors.card,
+                                        selectedLeadingIconColor = Studio.colors.card,
+                                    ),
+                                    border = null,
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(Studio.space.xs))
+                    }
+                    Field(bill.terms, { bill = bill.copy(terms = it) }, "Terms and conditions", singleLine = false, minLines = 3)
+                    val defaultTerms = repo.defaultTermsFor(billType)
+                    if (defaultTerms.isNotBlank() && bill.terms != defaultTerms) {
+                        TextButton(onClick = { bill = bill.copy(terms = defaultTerms) }) { Text("Use default terms") }
                     }
                 }
             }
@@ -561,7 +669,7 @@ fun BillEditorScreen(nav: NavHostController, billId: String?, type: BillType, cl
     if (showDiscard) {
         ConfirmDialog(
             title = "Discard changes?",
-            text = if (isNew) "This $docName hasn't been saved. Everything you entered will be lost." else "Your edits to this $docName will be lost.",
+            text = if (isNew) "This $docName isn't saved. Everything you entered will be lost." else "Your edits to this $docName will be lost.",
             confirm = "Discard",
             destructive = true,
             onDismiss = { showDiscard = false },
@@ -575,8 +683,8 @@ fun BillEditorScreen(nav: NavHostController, billId: String?, type: BillType, cl
             icon = { Icon(Icons.Outlined.ErrorOutline, null, tint = MaterialTheme.colorScheme.error) },
             title = { Text("Almost there") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Please fix the following:", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Column(verticalArrangement = Arrangement.spacedBy(Studio.space.xs)) {
+                    Text("Fix these first:", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     errors.forEach { e ->
                         Row {
                             Text("•  ", color = MaterialTheme.colorScheme.error)
@@ -599,43 +707,79 @@ fun BillEditorScreen(nav: NavHostController, billId: String?, type: BillType, cl
 
 // ---------------- pieces ----------------
 
+/** "5:30 am", "5 AM", "05:30" (24h) → minutes from midnight, or null. */
+private fun parseClock(text: String): Int? {
+    if (text.isBlank()) return null
+    val ampm = Regex("""\b(\d{1,2})(?::|\.)?(\d{2})?\s*([ap])\.?\s*m\b""", RegexOption.IGNORE_CASE).find(text)
+    if (ampm != null) {
+        val h = ampm.groupValues[1].toIntOrNull() ?: return null
+        val m = ampm.groupValues[2].toIntOrNull() ?: 0
+        if (h !in 1..12 || m !in 0..59) return null
+        val pm = ampm.groupValues[3].equals("p", true)
+        return ((h % 12) + if (pm) 12 else 0) * 60 + m
+    }
+    val h24 = Regex("""\b([01]?\d|2[0-3]):([0-5]\d)\b""").find(text) ?: return null
+    return h24.groupValues[1].toInt() * 60 + h24.groupValues[2].toInt()
+}
+
+@Composable
+private fun AddOnChip(name: String, rate: Long, qty: Int, highlight: Boolean, onClick: () -> Unit) {
+    val acc = Accents.plum
+    val on = qty > 0
+    Row(
+        Modifier.heightIn(min = Studio.space.touch).clip(RoundedCornerShape(Studio.radius.pill))
+            .background(if (on) acc.fg() else if (highlight) Accents.haldi.bg() else acc.bg())
+            .pressable(onClickLabel = "Add $name", onClick = onClick)
+            .semantics(mergeDescendants = true) {
+                contentDescription = "$name, ${Money.format(rate)}" + if (on) ", $qty on bill. Tap to add one more." else ". Tap to add."
+            }
+            .padding(horizontal = Studio.space.sm, vertical = Studio.space.xs),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val fg = if (on) Studio.colors.card else if (highlight) Accents.haldi.fg() else acc.fg()
+        Icon(if (on) Icons.Outlined.Check else Icons.Outlined.Add, null, tint = fg, modifier = Modifier.size(Studio.size.iconSmall))
+        Spacer(Modifier.width(Studio.space.xxs))
+        Text(name, style = MaterialTheme.typography.labelLarge, color = fg)
+        Spacer(Modifier.width(Studio.space.xxs))
+        Text(if (on && qty > 1) "×$qty" else Money.format(rate), style = Studio.type.moneyXS, color = fg.copy(alpha = 0.8f))
+    }
+}
+
 @Composable
 private fun ClientCard(client: Client?, error: Boolean, enabled: Boolean, onClick: () -> Unit) {
-    Surface(
-        onClick = onClick,
-        enabled = enabled,
-        shape = MaterialTheme.shapes.medium,
-        color = if (client == null) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f) else MaterialTheme.colorScheme.surfaceContainerLowest,
-        border = BorderStroke(1.dp, if (error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outlineVariant),
-        modifier = Modifier.fillMaxWidth(),
+    val shape = RoundedCornerShape(Studio.radius.card)
+    Row(
+        Modifier.fillMaxWidth().clip(shape)
+            .background(if (client == null) Accents.sindoor.bg() else Studio.colors.card)
+            .then(if (error) Modifier.border(Studio.size.hairline * 2, MaterialTheme.colorScheme.error, shape) else Modifier)
+            .then(if (enabled) Modifier.pressable(onClickLabel = if (client == null) "Choose client" else "Change client", onClick = onClick) else Modifier)
+            .heightIn(min = Studio.size.rowMin)
+            .padding(Studio.space.md),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (client == null) {
-                Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.size(44.dp)) {
-                    Icon(Icons.Outlined.PersonAdd, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.padding(11.dp))
-                }
-                Spacer(Modifier.width(14.dp))
-                Column(Modifier.weight(1f)) {
-                    Text("Choose client", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-                    Text(
-                        if (error) "A client is required" else "Pick from your list or add someone new",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            } else {
-                Avatar(client.name, size = 44)
-                Spacer(Modifier.width(14.dp))
-                Column(Modifier.weight(1f)) {
-                    Text("BILL TO", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(client.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    val sub = listOf(client.phone, client.city).filter { it.isNotBlank() }.joinToString(" · ")
-                    if (sub.isNotBlank()) Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                }
-                if (enabled) Text("Change", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+        if (client == null) {
+            AccentTile(Icons.Outlined.PersonAdd, Accents.sindoor)
+            Spacer(Modifier.width(Studio.space.sm))
+            Column(Modifier.weight(1f)) {
+                Text("Choose client", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                Text(
+                    if (error) "A client is needed. Tap to pick one." else "Pick from your list or add someone new",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
-            Icon(Icons.Outlined.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else {
+            Avatar(client.name, size = 44)
+            Spacer(Modifier.width(Studio.space.sm))
+            Column(Modifier.weight(1f)) {
+                Text("Bill to", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(client.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                val sub = listOf(client.phone, client.city).filter { it.isNotBlank() }.joinToString(" · ")
+                if (sub.isNotBlank()) Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (enabled) Text("Change", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
         }
+        Icon(Icons.Outlined.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -657,14 +801,15 @@ private fun gstNote(rateBp: Int, business: String, pos: String, intra: Boolean):
     val rate = Money.bpToText(rateBp.toLong())
     val half = Money.bpToText(rateBp.toLong() / 2)
     return when {
-        rateBp == 0 -> "GST at 0% — no tax will be added."
-        business.isBlank() -> "CGST $half% + SGST $half%. Add your state code in Profile so inter-state bills use IGST automatically."
-        pos.isBlank() -> "CGST $half% + SGST $half% (place of supply not set — treated as your state)."
+        rateBp == 0 -> "GST at 0%. No tax is added."
+        business.isBlank() -> "CGST $half% + SGST $half%. Add your state code in Profile so bills to other states use IGST."
+        pos.isBlank() -> "CGST $half% + SGST $half% (place of supply not set, so your state is used)."
         intra -> "Same state ($pos): CGST $half% + SGST $half%."
-        else -> "Inter-state supply ($business → $pos): IGST $rate%."
+        else -> "Other state ($business → $pos): IGST $rate%."
     }
 }
 
+/** Sticky total bar on the hero gradient: white animated total and a white Issue button. */
 @Composable
 private fun EditorBottomBar(
     grandTotal: Long,
@@ -676,34 +821,62 @@ private fun EditorBottomBar(
     onSaveDraft: () -> Unit,
     onIssue: () -> Unit,
 ) {
-    Surface(
-        shadowElevation = 16.dp,
-        tonalElevation = 2.dp,
-        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        shape = MaterialTheme.shapes.large.copy(bottomStart = androidx.compose.foundation.shape.CornerSize(0.dp), bottomEnd = androidx.compose.foundation.shape.CornerSize(0.dp)),
+    val shape = RoundedCornerShape(topStart = Studio.radius.sheet, topEnd = Studio.radius.sheet)
+    Box(
+        Modifier.fillMaxWidth()
+            .shadow(Depth.heroElevation, shape, ambientColor = Depth.heroShadow, spotColor = Depth.heroShadow)
+            .clip(shape)
+            .background(if (isNight()) Gradients.heroNight else Gradients.hero),
     ) {
-        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 20.dp, end = 16.dp, top = 12.dp, bottom = 12.dp)) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = Studio.space.lg, end = Studio.space.md, top = Studio.space.md, bottom = Studio.space.sm)) {
             Row(verticalAlignment = Alignment.Bottom) {
                 Column(Modifier.weight(1f)) {
-                    Text("Grand total", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    AnimatedMoney(grandTotal, style = MaterialTheme.typography.headlineSmall)
+                    Text("Total", style = MaterialTheme.typography.labelLarge, color = Gradients.onHeroSoft)
+                    AnimatedFigure(grandTotal, Studio.type.figureL)
                 }
                 if (balance != null && paidSoFar > 0) {
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text("Balance after payments", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        AnimatedMoney(balance, style = MaterialTheme.typography.titleMedium, color = if (balance > 0) Warning else Success)
+                    Spacer(Modifier.width(Studio.space.sm))
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
+                        Text("Balance", style = MaterialTheme.typography.labelLarge, color = Gradients.onHeroSoft)
+                        AnimatedFigure(balance, Studio.type.figureM)
                     }
                 }
             }
-            Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Spacer(Modifier.height(Studio.space.sm))
+            Row(horizontalArrangement = Arrangement.spacedBy(Studio.space.sm)) {
+                val issueColors = ButtonDefaults.buttonColors(
+                    containerColor = Gradients.onHero, contentColor = Gradients.heroMid,
+                    disabledContainerColor = Gradients.onHero.copy(alpha = 0.4f), disabledContentColor = Gradients.heroMid.copy(alpha = 0.6f),
+                )
                 if (isDraft) {
-                    OutlinedButton(onClick = onSaveDraft, enabled = enabled, modifier = Modifier.weight(1f).height(50.dp)) { Text("Save draft", maxLines = 1) }
-                    Button(onClick = onIssue, enabled = enabled, modifier = Modifier.weight(1.4f).height(50.dp)) { Text("Issue & preview", maxLines = 1) }
+                    OutlinedButton(
+                        onClick = onSaveDraft, enabled = enabled, modifier = Modifier.weight(1f).heightIn(min = Studio.space.touch),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Gradients.onHero, disabledContentColor = Gradients.onHeroSoft),
+                        border = BorderStroke(Studio.size.hairline, Gradients.onHeroSoft),
+                    ) { Text("Save draft", textAlign = TextAlign.Center) }
+                    Button(onClick = onIssue, enabled = enabled, colors = issueColors, modifier = Modifier.weight(1.4f).heightIn(min = Studio.space.touch)) {
+                        Text("Issue $docName", textAlign = TextAlign.Center)
+                    }
                 } else {
-                    Button(onClick = onIssue, enabled = enabled, modifier = Modifier.fillMaxWidth().height(50.dp)) { Text("Save ${docName} & preview", maxLines = 1) }
+                    Button(onClick = onIssue, enabled = enabled, colors = issueColors, modifier = Modifier.fillMaxWidth().heightIn(min = Studio.space.touch)) {
+                        Text("Save changes", textAlign = TextAlign.Center)
+                    }
                 }
             }
         }
     }
+}
+
+/** White money that slides when it changes and shrinks instead of clipping at large font sizes. */
+@Composable
+private fun AnimatedFigure(paise: Long, style: androidx.compose.ui.text.TextStyle) {
+    if (reducedMotion()) { HeroFigure(Money.format(paise), style = style); return }
+    AnimatedContent(
+        targetState = paise,
+        transitionSpec = {
+            val up = targetState > initialState
+            (slideInVertically { if (up) it / 2 else -it / 2 } + fadeIn()) togetherWith (slideOutVertically { if (up) -it / 2 else it / 2 } + fadeOut())
+        },
+        label = "total",
+    ) { v -> HeroFigure(Money.format(v), style = style) }
 }

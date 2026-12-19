@@ -27,6 +27,13 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.ui.graphics.takeOrElse
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.sp
 import com.lincyapps.studioledger.data.Bill
 import com.lincyapps.studioledger.data.BillStatus
 import com.lincyapps.studioledger.data.BillType
@@ -49,16 +56,47 @@ import com.lincyapps.studioledger.ui.theme.fg
 internal fun Modifier.studioCard(): Modifier =
     this.fillMaxWidth().clip(RoundedCornerShape(Studio.radius.card)).background(Studio.colors.card)
 
-/** Big hero figure in Gloock that shrinks instead of clipping (200% font scale, 320 dp). */
+/**
+ * True when the screen is cramped for text: narrow phone (320 dp) or a large font scale.
+ * Width divided by font scale, so 360 dp at 150% counts as narrow. Use it to stack side-by-side controls.
+ */
 @Composable
-internal fun HeroFigure(text: String, modifier: Modifier = Modifier, color: Color = Gradients.onHero, style: TextStyle = Studio.type.figureHero) {
+@ReadOnlyComposable
+internal fun isNarrow(threshold: Int = 340): Boolean {
+    val cfg = LocalConfiguration.current
+    return cfg.screenWidthDp / cfg.fontScale.coerceAtLeast(0.5f) < threshold
+}
+
+/**
+ * One-line text that shrinks instead of wrapping or clipping. For money and bill numbers, which must never
+ * break mid-figure (e.g. a year splitting "202 / 6"). Floors at roughly 10 sp of physical size.
+ */
+@Composable
+internal fun FitText(
+    text: String,
+    style: TextStyle,
+    modifier: Modifier = Modifier,
+    color: Color = Color.Unspecified,
+    textAlign: TextAlign? = null,
+) {
+    val fontScale = LocalDensity.current.fontScale.coerceAtLeast(0.5f)
+    val c = color.takeOrElse { style.color.takeOrElse { LocalContentColor.current } }
+    val max = style.fontSize
+    val min = (10f / fontScale).coerceAtMost(max.value).sp
     BasicText(
         text,
         modifier = modifier,
-        style = style.copy(color = color),
+        style = style.copy(color = c, textAlign = textAlign ?: style.textAlign),
         maxLines = 1,
-        autoSize = TextAutoSize.StepBased(minFontSize = Studio.type.moneyS.fontSize, maxFontSize = style.fontSize),
+        softWrap = false,
+        autoSize = TextAutoSize.StepBased(minFontSize = min, maxFontSize = max),
     )
+}
+
+/** Big hero figure in Gloock that shrinks instead of clipping (200% font scale, 320 dp). */
+@Composable
+internal fun HeroFigure(text: String, modifier: Modifier = Modifier, color: Color = Gradients.onHero, style: TextStyle = Studio.type.figureHero) {
+    FitText(text, style, modifier, color)
 }
 
 /** Small figure + label pair used inside hero cards. */
@@ -70,16 +108,21 @@ internal fun HeroMini(label: String, paise: Long, modifier: Modifier = Modifier)
     }
 }
 
-/** Gloock section title with optional meta and trailing slot. */
+/** Gloock section title with optional meta and trailing slot. Title and meta wrap; the trailing slot keeps its room. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 internal fun BillSectionTitle(title: String, modifier: Modifier = Modifier, meta: String? = null, trailing: @Composable () -> Unit = {}) {
     Row(modifier.fillMaxWidth().padding(top = Studio.space.xs), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
-        if (meta != null) {
-            Spacer(Modifier.width(Studio.space.xs))
-            Text(meta, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f, fill = false))
+        androidx.compose.foundation.layout.FlowRow(
+            Modifier.weight(1f),
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(Studio.space.xs),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
+            if (meta != null) {
+                Text(meta, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
-        Spacer(Modifier.weight(1f))
         trailing()
     }
 }

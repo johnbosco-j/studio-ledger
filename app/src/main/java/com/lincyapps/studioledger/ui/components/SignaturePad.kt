@@ -101,13 +101,16 @@ fun SignaturePadSheet(title: String, hint: String, onDismiss: () -> Unit, onSave
                 }
             }
             Spacer(Modifier.height(Studio.space.sm))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Studio.space.xs), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = { strokes.clear() }, enabled = strokes.isNotEmpty()) { Text("Clear") }
                 TextButton(onClick = { if (strokes.isNotEmpty()) strokes.removeAt(strokes.lastIndex) }, enabled = strokes.isNotEmpty()) { Text("Undo") }
                 Spacer(Modifier.weight(1f))
                 TextButton(onClick = onDismiss) { Text("Cancel") }
-                Button(enabled = strokes.isNotEmpty(), onClick = { renderSignature(strokes, strokePx)?.let(onSave) }) { Text("Use signature") }
             }
+            Button(
+                enabled = strokes.isNotEmpty(), onClick = { renderSignature(strokes, strokePx)?.let(onSave) },
+                modifier = Modifier.fillMaxWidth().height(Studio.size.fab),
+            ) { Text("Use this signature") }
         }
     }
 }

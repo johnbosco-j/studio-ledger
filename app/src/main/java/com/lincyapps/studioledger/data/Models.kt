@@ -335,6 +335,7 @@ data class AppData(
     val templates: List<MessageTemplate> = DEFAULT_TEMPLATES,
     val addOnsSeeded: Boolean = false,
     val addOnsV2Seeded: Boolean = false,
+    val fyNumberingMigrated: Boolean = false,
 )
 
 val DEFAULT_POLICIES = listOf(

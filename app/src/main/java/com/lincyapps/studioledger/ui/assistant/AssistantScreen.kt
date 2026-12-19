@@ -387,7 +387,16 @@ private fun ResultCard(r: ActionResult, onOpenBill: (String) -> Unit, onShareBil
 @Composable
 private fun ConfirmCard(m: Msg.Confirm, clients: List<com.lincyapps.studioledger.data.Client>, onCancel: () -> Unit, onSave: (ParsedCommand, String?) -> Unit) {
     var cmd by remember(m.id) { mutableStateOf(m.cmd) }
-    var phone by remember(m.id) { mutableStateOf("") }
+    var phone by remember(m.id) {
+        mutableStateOf(
+            when (val c = m.cmd) {
+                is ParsedCommand.NewBill -> (c.client as? ClientRef.New)?.phone
+                is ParsedCommand.NewBooking -> (c.client as? ClientRef.New)?.phone
+                is ParsedCommand.AddClient -> c.phone
+                else -> null
+            }.orEmpty(),
+        )
+    }
     val open = m.state == CardState.OPEN
     BotCard {
         Text(titleOf(cmd), style = MaterialTheme.typography.headlineSmall)
@@ -459,7 +468,7 @@ private fun ConfirmCard(m: Msg.Confirm, clients: List<com.lincyapps.studioledger
             is ParsedCommand.AddClient -> {
                 Field(c.name, { cmd = c.copy(name = it) }, "Name")
                 Spacer(Modifier.height(Studio.space.xs))
-                Field(phone.ifEmpty { c.phone.orEmpty() }, { phone = it.filter { ch -> ch.isDigit() || ch == '+' || ch == ' ' } }, "Phone", keyboard = KeyboardType.Phone)
+                Field(phone, { phone = it.filter { ch -> ch.isDigit() || ch == '+' || ch == ' ' } }, "Phone", keyboard = KeyboardType.Phone)
                 Spacer(Modifier.height(Studio.space.xs))
                 Field(c.area.orEmpty(), { cmd = c.copy(area = it) }, "Area / city")
             }

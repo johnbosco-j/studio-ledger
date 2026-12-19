@@ -60,6 +60,15 @@ class Repository(private val context: Context) {
             ).mapIndexed { i, (n, r, c) -> ServiceItem(id = newId(), name = n, category = c, ratePaise = r * 100, sortOrder = base + i, isAddOn = true) }
             x = x.copy(services = x.services + addOns, addOnsSeeded = true)
         }
+        if (!x.fyNumberingMigrated) {
+            // Older installs used one running number. Switch to Indian financial-year numbering;
+            // the current counters continue, so no number is ever repeated.
+            val s = x.settings
+            x = x.copy(
+                settings = if (s.resetMode == ResetMode.NEVER) s.copy(resetMode = ResetMode.FINANCIAL_YEAR, lastResetKey = "") else s,
+                fyNumberingMigrated = true,
+            )
+        }
         if (!x.addOnsV2Seeded) {
             val base = (x.services.maxOfOrNull { it.sortOrder } ?: 0) + 1
             val more = listOf(

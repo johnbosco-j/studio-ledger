@@ -23,6 +23,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Chat
@@ -259,14 +261,24 @@ private fun ProfileHero(name: String, tagline: String, city: String, logoPath: S
             ) {
                 if (logo != null) Image(logo, null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(Studio.space.xxs))
                 else Text(
-                    name.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.take(2).joinToString("") { it.first().uppercase() }.ifEmpty { "SL" },
+                    name.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.take(2).joinToString("") { w -> String(Character.toChars(w.codePointAt(0))).uppercase() }.ifEmpty { "SL" },
                     style = MaterialTheme.typography.headlineMedium, color = Gradients.heroMid,
                 )
             }
             Spacer(Modifier.width(Studio.space.md))
             Column(Modifier.weight(1f)) {
-                Text(name.ifBlank { "Set up your business" }, style = MaterialTheme.typography.headlineMedium, color = Gradients.onHero, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(sub, style = MaterialTheme.typography.bodyMedium, color = Gradients.onHeroSoft, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                // Long names ("Lincy Bridal Studio & Academy") get two lines and shrink to fit before any ellipsis.
+                BasicText(
+                    name.ifBlank { "Set up your business" },
+                    style = MaterialTheme.typography.headlineMedium.copy(color = Gradients.onHero),
+                    maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    autoSize = TextAutoSize.StepBased(
+                        minFontSize = MaterialTheme.typography.titleMedium.fontSize,
+                        maxFontSize = MaterialTheme.typography.headlineMedium.fontSize,
+                    ),
+                )
+                Spacer(Modifier.height(Studio.space.xxs))
+                Text(sub, style = MaterialTheme.typography.bodyMedium, color = Gradients.onHeroSoft, maxLines = 4, overflow = TextOverflow.Ellipsis)
             }
             Icon(Icons.Outlined.ChevronRight, null, tint = Gradients.onHero)
         }

@@ -40,7 +40,7 @@ object BackupManager {
         var images = 0
         var photos = 0
         val out = context.contentResolver.openOutputStream(uri, "wt") ?: context.contentResolver.openOutputStream(uri)
-            ?: error("Couldn't open the file for writing")
+            ?: error("Couldn't save the file. Pick another folder and try again.")
         ZipOutputStream(out.buffered()).use { zip ->
             zip.putNextEntry(ZipEntry(DATA_ENTRY))
             zip.write(json.toByteArray(Charsets.UTF_8))
@@ -67,14 +67,24 @@ object BackupManager {
      */
     fun restore(context: Context, repo: Repository, uri: Uri): AppData {
         val cr = context.contentResolver
-        var jsonText: String? = null
-        val images = LinkedHashMap<String, ByteArray>()
-        // Photos can be many MB, so they stream to a staging folder instead of memory.
+        // Photos can be many MB each and number in the hundreds, so they stream one at a time to a
+        // staging folder instead of memory.
         val staging = File(context.filesDir, STAGING_DIR)
         staging.deleteRecursively()
-        var hasPhotos = false
 
-        val input = BufferedInputStream(cr.openInputStream(uri) ?: error("Couldn't open the selected file"))
+        try {
+            return restoreInner(cr, repo, uri, staging)
+        } finally {
+            // Never leave half-staged photos behind, whether restore worked or failed.
+            staging.deleteRecursively()
+        }
+    }
+
+    private fun restoreInner(cr: android.content.ContentResolver, repo: Repository, uri: Uri, staging: File): AppData {
+        var jsonText: String? = null
+        val images = LinkedHashMap<String, ByteArray>()
+        var hasPhotos = false
+        val input = BufferedInputStream(cr.openInputStream(uri) ?: error("Couldn't open the file. Pick it again from Files."))
         input.use { ins ->
             ins.mark(4)
             val sig = ByteArray(2)
@@ -113,22 +123,20 @@ object BackupManager {
             }
         }
 
-        val text = jsonText ?: run { staging.deleteRecursively(); error("This file isn't a Studio Ledger backup (data.json missing)") }
+        val text = jsonText ?: error("This isn't a Studio Ledger backup. Pick a file named StudioLedger_backup_….zip.")
         val parsed = runCatching { repo.json.decodeFromString(AppData.serializer(), text) }
-            .getOrElse { staging.deleteRecursively(); throw IllegalStateException("The backup file is damaged or from an unknown app") }
+            .getOrElse { throw IllegalStateException("This backup is damaged or from another app. Try an older backup file.") }
 
-        // Look photos: files from the backup replace local ones; local files the restored data no longer
-        // references are removed, and photo records whose file is missing are dropped.
+        // Look photos: files from the backup replace local ones (moved one by one, never all in memory).
+        // Photo records whose file is missing are dropped. Local files the restored data no longer
+        // references are removed only after the data import has succeeded.
         val photosDir = repo.photosDir
+        photosDir.mkdirs()
         if (hasPhotos) staging.listFiles()?.forEach { f ->
             val dest = File(photosDir, f.name)
-            if (dest.exists()) dest.delete()
             if (!f.renameTo(dest)) { f.copyTo(dest, overwrite = true); f.delete() }
         }
-        staging.deleteRecursively()
-        val keep = parsed.photos.map { it.fileName }.toSet()
-        photosDir.listFiles()?.forEach { if (it.isFile && it.name !in keep) it.delete() }
-        val restoredPhotos = parsed.photos.filter { File(photosDir, it.fileName).exists() }
+        val restoredPhotos = parsed.photos.filter { File(photosDir, File(it.fileName).name).exists() }
 
         // Replace brand images (the backup is the full truth: old images go too)
         val dir = repo.brandDir
@@ -145,6 +153,8 @@ object BackupManager {
             photos = restoredPhotos,
         )
         repo.importJson(repo.json.encodeToString(AppData.serializer(), fixed))
+        val keep = restoredPhotos.map { it.fileName }.toSet()
+        photosDir.listFiles()?.forEach { if (it.isFile && it.name !in keep) it.delete() }
         return repo.data.value
     }
 
@@ -155,7 +165,7 @@ object BackupManager {
             val r = ins.read(buf)
             if (r < 0) break
             total += r
-            if (total > MAX_ENTRY_BYTES) error("A photo in the backup is too large")
+            if (total > MAX_ENTRY_BYTES) error("A photo in this backup is over 50 MB, so it can't be restored. Make a fresh backup and try again.")
             out.write(buf, 0, r)
         }
     }
@@ -168,7 +178,7 @@ object BackupManager {
             val r = ins.read(buf)
             if (r < 0) break
             total += r
-            if (total > MAX_ENTRY_BYTES) error("Backup file is too large")
+            if (total > MAX_ENTRY_BYTES) error("This backup's data is over 50 MB, so it can't be restored.")
             bos.write(buf, 0, r)
         }
         return bos.toByteArray()
@@ -176,12 +186,16 @@ object BackupManager {
 
     // ---------------- CSV ----------------
 
-    private fun csv(v: Any?): String {
+    private val plainNumber = Regex("^-?\\d+(\\.\\d+)?$")
+
+    /** RFC 4180 cell: quotes anything with a comma, quote, newline or edge space; defuses formulas. */
+    internal fun csv(v: Any?): String {
         val s = v?.toString().orEmpty()
-        val needs = s.any { it == ',' || it == '"' || it == '\n' || it == '\r' } || s.startsWith(" ") || s.endsWith(" ")
-        // guard against spreadsheet formula injection
-        val safe = if (s.isNotEmpty() && s[0] in "=+@") "'$s" else s
-        return if (needs || safe != s) "\"" + safe.replace("\"", "\"\"") + "\"" else s
+        val needs = s.any { it == ',' || it == '"' || it == '\n' || it == '\r' || it == ';' } || s.startsWith(" ") || s.endsWith(" ")
+        // Guard against spreadsheet formula injection (=, +, -, @, tab, CR), but keep refunds like -500.00 as numbers.
+        val risky = s.isNotEmpty() && s[0] in "=+-@\t\r" && !plainNumber.matches(s)
+        val safe = if (risky) "'$s" else s
+        return if (needs || risky) "\"" + safe.replace("\"", "\"\"") + "\"" else s
     }
 
     private fun row(vararg cells: Any?) = cells.joinToString(",") { csv(it) } + "\r\n"
@@ -199,7 +213,7 @@ object BackupManager {
     fun writeBillsCsv(context: Context, data: AppData, uri: Uri, range: LongRange? = null): Int {
         val clients = data.clients.associateBy { it.id }
         val bills = data.bills.filter { range == null || it.issueDate in range }.sortedWith(compareBy<Bill>({ it.issueDate }, { it.number ?: "" }))
-        val out = context.contentResolver.openOutputStream(uri, "wt") ?: context.contentResolver.openOutputStream(uri) ?: error("Couldn't open the file for writing")
+        val out = context.contentResolver.openOutputStream(uri, "wt") ?: context.contentResolver.openOutputStream(uri) ?: error("Couldn't save the file. Pick another folder and try again.")
         out.bufferedWriter(Charsets.UTF_8).use { w ->
             w.write("\uFEFF")
             w.write(row("number", "type", "date", "client", "phone", "subtotal", "discount", "taxable", "cgst", "sgst", "igst", "grandTotal", "paid", "balance", "status"))
@@ -226,7 +240,7 @@ object BackupManager {
         val rows = data.bills.flatMap { b -> b.payments.map { b to it } }
             .filter { (_, p) -> range == null || p.date in range }
             .sortedWith(compareBy({ it.second.date }, { it.second.receiptNo ?: "" }))
-        val out = context.contentResolver.openOutputStream(uri, "wt") ?: context.contentResolver.openOutputStream(uri) ?: error("Couldn't open the file for writing")
+        val out = context.contentResolver.openOutputStream(uri, "wt") ?: context.contentResolver.openOutputStream(uri) ?: error("Couldn't save the file. Pick another folder and try again.")
         out.bufferedWriter(Charsets.UTF_8).use { w ->
             w.write("\uFEFF")
             w.write(row("receiptNo", "date", "billNumber", "client", "amount", "method", "upiApp", "reference", "kind"))
@@ -245,7 +259,7 @@ object BackupManager {
         val clients = data.clients.associateBy { it.id }
         val bookings = data.bookings.associateBy { it.id }
         val rows = data.expenses.filter { range == null || it.date in range }.sortedWith(compareBy({ it.date }, { it.createdAt }))
-        val out = context.contentResolver.openOutputStream(uri, "wt") ?: context.contentResolver.openOutputStream(uri) ?: error("Couldn't open the file for writing")
+        val out = context.contentResolver.openOutputStream(uri, "wt") ?: context.contentResolver.openOutputStream(uri) ?: error("Couldn't save the file. Pick another folder and try again.")
         out.bufferedWriter(Charsets.UTF_8).use { w ->
             w.write("\uFEFF")
             w.write(row("date", "category", "amount", "method", "note", "bookingClient", "bookingTitle"))

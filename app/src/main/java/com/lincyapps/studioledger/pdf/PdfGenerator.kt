@@ -200,15 +200,33 @@ object PdfGenerator {
 
     // ---------------------------------------------------------------- data for a render
 
-    private class Assets(val logo: Bitmap?, val signature: Bitmap?, val clientSignature: Bitmap? = null) {
-        fun recycle() { logo?.recycle(); signature?.recycle(); clientSignature?.recycle() }
+    private class Assets(val logo: Bitmap?, val signature: Bitmap?, val clientSignature: Bitmap? = null, val upiQr: Bitmap? = null, val qrGenerated: Boolean = false) {
+        fun recycle() { logo?.recycle(); signature?.recycle(); clientSignature?.recycle(); upiQr?.recycle() }
 
         companion object {
-            fun load(data: AppData, bill: Bill) = Assets(
-                decode(data.profile.logoPath, 360),
-                if (data.settings.showSignature) decode(data.profile.signaturePath, 480) else null,
-                decode(bill.clientSignaturePath, 480),
-            )
+            fun load(data: AppData, bill: Bill): Assets {
+                val prof = data.profile
+                // UPI QR: the uploaded photo wins; otherwise generate one from the UPI ID with the amount due.
+                var generated = false
+                val qr = if (!data.settings.showUpi) null else decode(prof.upiQrPath, 600) ?: run {
+                    if (prof.upiId.isBlank()) null else {
+                        val t = com.lincyapps.studioledger.domain.BillCalculator.compute(bill, prof.stateCode)
+                        val due = when {
+                            bill.type == com.lincyapps.studioledger.data.BillType.QUOTATION -> null
+                            t.balance > 0 -> t.balance
+                            else -> null
+                        }
+                        generated = true
+                        UpiQr.bitmap(UpiQr.link(prof.upiId, prof.name, due, bill.number))
+                    }
+                }
+                return Assets(
+                    decode(prof.logoPath, 360),
+                    if (data.settings.showSignature) decode(prof.signaturePath, 480) else null,
+                    decode(bill.clientSignaturePath, 480),
+                    qr, generated,
+                )
+            }
 
             private fun decode(path: String?, maxPx: Int): Bitmap? = runCatching {
                 if (path.isNullOrBlank()) return null
@@ -688,18 +706,37 @@ object PdfGenerator {
             ly += sectGap
         }
         val prof = s.profile
-        if (s.settings.showUpi && (prof.upiId.isNotBlank() || prof.bankDetails.isNotBlank()) && !(tt.balance <= 0 && !s.isQuote && tt.grandTotal > 0)) {
+        val qr = s.assets.upiQr
+        val showPay = s.settings.showUpi && (prof.upiId.isNotBlank() || prof.bankDetails.isNotBlank() || qr != null) && !(tt.balance <= 0 && !s.isQuote && tt.grandTotal > 0)
+        if (showPay) {
             ly += sectionLabel(p, "Payment details", t, 0f, ly, lw, MUTED) + 2f
+        }
+        // QR sits on the left of the payment text; the text column narrows beside it.
+        val qrSize = when { qr == null || !showPay -> 0f; t === NORMAL -> 78f; t === COMPACT -> 62f; else -> 50f }
+        val qrTop = ly
+        if (qrSize > 0f && qr != null) {
+            p.rect(0f, qrTop, qrSize, qrTop + qrSize, 0xFFFFFFFF.toInt(), 4f)
+            p.stroke(0f, qrTop, qrSize, qrTop + qrSize, RULE, 0.8f, 4f)
+            p.bitmap(qr, RectF(3f, qrTop + 3f, qrSize - 3f, qrTop + qrSize - 3f))
+        }
+        val px = if (qrSize > 0f) qrSize + 10f else 0f
+        val pw = lw - px
+        if (showPay) {
+            if (qrSize > 0f) {
+                val cap = if (s.assets.qrGenerated && tt.balance > 0 && !s.isQuote) "Scan to pay ${m(tt.balance)}" else "Scan to pay with any UPI app"
+                ly += p.text(cap, t.small + 0.5f, px, ly, pw, F.BOLD, s.accent, maxLines = 2) + 2f
+            }
             if (prof.upiId.isNotBlank()) {
                 val sb = SpannableStringBuilder("UPI  ")
                 sb.setSpan(ForegroundColorSpan(MUTED), 0, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 sb.append(prof.upiId.trim())
-                ly += p.text(sb, t.small + 0.5f, 0f, ly, lw, F.MED, INK, maxLines = 1)
+                ly += p.text(sb, t.small + 0.5f, px, ly, pw, F.MED, INK, maxLines = 1)
             }
             if (prof.bankDetails.isNotBlank()) {
                 ly += 1f
-                ly += p.text(prof.bankDetails.trim(), t.small, 0f, ly, lw, color = INK2, maxLines = if (t === DENSE) 2 else 3)
+                ly += p.text(prof.bankDetails.trim(), t.small, px, ly, pw, color = INK2, maxLines = if (t === DENSE) 2 else 3)
             }
+            ly = max(ly, qrTop + qrSize)
             ly += sectGap
         }
         val pays = b.payments
@@ -792,7 +829,7 @@ object PdfGenerator {
         var y = y0 + maxOf(ownerH, clientH, ly - y0) + 10f
         p.line(0f, y, CW, y, RULE, 0.5f)
         y += 4f
-        y += p.text("Computer-generated document.", 6.5f, 0f, y, CW, color = FAINT, align = C, maxLines = 1)
+        y += p.text("Computer-generated document  ·  " + com.lincyapps.studioledger.Credits.PDF_LINE, 6.5f, 0f, y, CW, color = FAINT, align = C, maxLines = 1)
         return y - y0
     }
 

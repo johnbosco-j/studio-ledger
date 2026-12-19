@@ -236,6 +236,8 @@ fun MoreScreen(nav: NavHostController) {
                                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center,
                             )
+                            Spacer(Modifier.height(Studio.space.sm))
+                            Text(com.lincyapps.studioledger.Credits.LINE, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center)
                         }
                     }
                 }

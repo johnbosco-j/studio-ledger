@@ -31,6 +31,7 @@ import androidx.compose.material.icons.outlined.AccountBalance
 import androidx.compose.material.icons.outlined.AddPhotoAlternate
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Draw
+import androidx.compose.material.icons.outlined.QrCode2
 import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.Phone
@@ -130,6 +131,22 @@ fun ProfileScreen(nav: NavHostController) {
                 repo.saveProfile(repo.data.value.profile.copy(logoPath = path))
                 context.toast("Logo updated")
             } else context.toast("Couldn't read that image — try another one")
+        }
+    }
+    var qrPath by rememberSaveable { mutableStateOf(initial.upiQrPath) }
+    var qrStamp by remember { mutableIntStateOf(0) }
+    var busyQr by remember { mutableStateOf(false) }
+    val pickQr = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) scope.launch {
+            busyQr = true
+            val path = importBrandImage(context, uri, repo.brandDir, "upi_qr.png", maxPx = 900)
+            busyQr = false
+            if (path != null) {
+                qrPath = path; qrStamp++
+                repo.saveProfile(repo.data.value.profile.copy(upiQrPath = path))
+                repo.saveSettings(repo.data.value.settings.copy(showUpi = true))
+                context.toast("QR code added to your bills")
+            } else context.toast("Couldn't read that image. Try a screenshot of your QR.")
         }
     }
     var drawSig by remember { mutableStateOf(false) }
@@ -297,6 +314,23 @@ fun ProfileScreen(nav: NavHostController) {
                 )
                 Spacer(Modifier.height(Studio.space.xs))
                 Field(upi, { upi = it.trim(); errors = errors - "upi" }, "UPI ID", placeholder = "yourname@okbank", error = errors["upi"], keyboard = KeyboardType.Email)
+                Spacer(Modifier.height(Studio.space.sm))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    ImagePickTile(
+                        "UPI QR", qrPath, qrStamp, busyQr, Icons.Outlined.QrCode2, Modifier.width(Studio.size.chart * 0.8f),
+                        onPick = { pickQr.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                        onRemove = {
+                            qrPath?.let { runCatching { File(it).delete() } }
+                            qrPath = null; repo.saveProfile(repo.data.value.profile.copy(upiQrPath = null)); context.toast("QR removed")
+                        },
+                    )
+                    Spacer(Modifier.width(Studio.space.sm))
+                    Text(
+                        if (qrPath != null) "This QR is printed on every bill, next to your payment details."
+                        else "Add a screenshot of your UPI QR (GPay, PhonePe, Paytm…). No photo? Bills get a QR made from your UPI ID with the amount due filled in.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f),
+                    )
+                }
                 Spacer(Modifier.height(Studio.space.xs))
                 Field(bank, { bank = it }, "Bank details", singleLine = false, minLines = 3, leading = Icons.Outlined.AccountBalance, placeholder = "A/c name, A/c no., IFSC, branch")
             }

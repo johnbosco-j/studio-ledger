@@ -65,5 +65,6 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.1")
     implementation("androidx.core:core-ktx:1.16.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.8.1")
+    implementation("com.google.zxing:core:3.5.3")   // offline QR generation for UPI payments
     testImplementation("junit:junit:4.13.2")
 }

@@ -54,6 +54,7 @@ data class BusinessProfile(
     val bankDetails: String = "",
     val logoPath: String? = null,     // absolute path inside filesDir/brand
     val signaturePath: String? = null,
+    val upiQrPath: String? = null,    // uploaded UPI QR photo printed on bills
     val signerName: String = "",
     val accentColor: Long = 0xFFA3153A,
     val defaultTerms: String = DEFAULT_TERMS,

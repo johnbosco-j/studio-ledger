@@ -152,6 +152,8 @@ fun OnboardingScreen(nav: NavHostController) {
                                     "Bills, bookings and clients for makeup artists. Free forever, works offline.",
                                     style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center, color = Gradients.onHeroSoft,
                                 )
+                                Spacer(Modifier.height(Studio.space.sm))
+                                Text(com.lincyapps.studioledger.Credits.LINE, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center, color = Gradients.zari)
                             }
                         }
                         Spacer(Modifier.height(Studio.space.lg))

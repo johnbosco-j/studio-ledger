@@ -5,7 +5,6 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -44,7 +43,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.unit.dp
 import com.lincyapps.studioledger.data.BillLine
 import com.lincyapps.studioledger.data.DiscountMode
 import com.lincyapps.studioledger.domain.BillCalculator
@@ -55,6 +53,11 @@ import com.lincyapps.studioledger.ui.components.DateField
 import com.lincyapps.studioledger.ui.components.Field
 import com.lincyapps.studioledger.ui.components.MoneyField
 import com.lincyapps.studioledger.ui.theme.MoneyStyle
+import com.lincyapps.studioledger.ui.theme.Studio
+import com.lincyapps.studioledger.ui.components.AccentTile
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import kotlinx.coroutines.delay
 
 /** One editable bill line rendered as a card. */
@@ -71,6 +74,7 @@ internal fun LineItemCard(
     onMoveUp: () -> Unit,
     onMoveDown: () -> Unit,
     modifier: Modifier = Modifier,
+    category: String? = null,
 ) {
     val totals = BillCalculator.line(line)
     val hasExtras = line.lineDiscMode != DiscountMode.NONE || line.eventDate != null
@@ -85,21 +89,18 @@ internal fun LineItemCard(
         }
     }
 
+    val accent = categoryAccent(category)
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        shape = RoundedCornerShape(Studio.radius.card),
+        color = Studio.colors.card,
     ) {
-        Column(Modifier.padding(start = 14.dp, end = 6.dp, top = 12.dp, bottom = 8.dp)) {
+        Column(Modifier.padding(start = Studio.space.md, end = Studio.space.xxs, top = Studio.space.md, bottom = Studio.space.xs)) {
             Row(verticalAlignment = Alignment.Top) {
-                Box(
-                    Modifier.padding(top = 14.dp).size(26.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text("${index + 1}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimaryContainer, fontWeight = FontWeight.Bold)
+                Box(Modifier.padding(top = Studio.space.xs).semantics { contentDescription = "Item ${index + 1}" + (category?.let { ", $it" } ?: "") }) {
+                    AccentTile(categoryIcon(category), accent)
                 }
-                Spacer(Modifier.width(10.dp))
+                Spacer(Modifier.width(Studio.space.sm))
                 Column(Modifier.weight(1f)) {
                     Field(
                         value = line.description,
@@ -108,7 +109,7 @@ internal fun LineItemCard(
                         modifier = Modifier.focusRequester(focus),
                         error = if (showErrors && line.description.isBlank()) "Add a description" else null,
                     )
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(Studio.space.xs))
                     Field(
                         value = line.subText,
                         onChange = { onChange(line.copy(subText = it)) },
@@ -117,14 +118,14 @@ internal fun LineItemCard(
                         singleLine = false,
                     )
                 }
-                IconButton(onClick = onDelete, modifier = Modifier.padding(top = 6.dp)) {
+                IconButton(onClick = onDelete, modifier = Modifier.padding(top = Studio.space.xxs)) {
                     Icon(Icons.Outlined.DeleteOutline, contentDescription = "Remove item", tint = MaterialTheme.colorScheme.error)
                 }
             }
-            Spacer(Modifier.height(10.dp))
-            Row(Modifier.padding(start = 36.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Spacer(Modifier.height(Studio.space.sm))
+            Row(Modifier.padding(start = Studio.size.avatar + Studio.space.sm, end = Studio.space.xs), verticalAlignment = Alignment.CenterVertically) {
                 QtyStepper(line.qty, { onChange(line.copy(qty = it)) })
-                Spacer(Modifier.width(10.dp))
+                Spacer(Modifier.width(Studio.space.sm))
                 MoneyField(
                     paise = line.ratePaise,
                     onChange = { onChange(line.copy(ratePaise = it.coerceAtMost(10_00_000_00L))) },
@@ -134,16 +135,16 @@ internal fun LineItemCard(
             }
 
             AnimatedVisibility(visible = expanded, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
-                Column(Modifier.padding(start = 36.dp, end = 8.dp, top = 10.dp)) {
+                Column(Modifier.padding(start = Studio.size.avatar + Studio.space.sm, end = Studio.space.xs, top = Studio.space.sm)) {
                     DateField(
                         epochDay = line.eventDate,
                         onChange = { onChange(line.copy(eventDate = it)) },
                         label = "Event date (optional)",
                         clearable = true,
                     )
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(Studio.space.sm))
                     Text("Item discount", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(Modifier.height(6.dp))
+                    Spacer(Modifier.height(Studio.space.xs))
                     DiscountEditor(
                         mode = line.lineDiscMode,
                         value = line.lineDiscValue,
@@ -153,17 +154,17 @@ internal fun LineItemCard(
                 }
             }
 
-            Spacer(Modifier.height(6.dp))
-            HorizontalDivider(Modifier.padding(start = 36.dp, end = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
-            Row(Modifier.fillMaxWidth().padding(start = 26.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onMoveUp, enabled = index > 0) { Icon(Icons.Outlined.ArrowUpward, "Move up", modifier = Modifier.size(20.dp)) }
-                IconButton(onClick = onMoveDown, enabled = index < count - 1) { Icon(Icons.Outlined.ArrowDownward, "Move down", modifier = Modifier.size(20.dp)) }
+            Spacer(Modifier.height(Studio.space.xs))
+            HorizontalDivider(Modifier.padding(start = Studio.size.avatar + Studio.space.sm, end = Studio.space.xs), color = Studio.colors.rule)
+            Row(Modifier.fillMaxWidth().padding(start = Studio.size.avatar), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onMoveUp, enabled = index > 0) { Icon(Icons.Outlined.ArrowUpward, "Move up", modifier = Modifier.size(Studio.size.iconSmall)) }
+                IconButton(onClick = onMoveDown, enabled = index < count - 1) { Icon(Icons.Outlined.ArrowDownward, "Move down", modifier = Modifier.size(Studio.size.iconSmall)) }
                 TextButton(onClick = { expanded = !expanded }) {
                     Text(if (expanded) "Less" else extrasLabel(line))
-                    Icon(if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null, modifier = Modifier.size(18.dp))
+                    Icon(if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null, modifier = Modifier.size(Studio.size.iconSmall))
                 }
                 Spacer(Modifier.weight(1f))
-                Column(horizontalAlignment = Alignment.End, modifier = Modifier.padding(end = 10.dp)) {
+                Column(horizontalAlignment = Alignment.End, modifier = Modifier.padding(end = Studio.space.sm)) {
                     if (totals.discount > 0) {
                         Text(
                             Money.format(totals.gross),
@@ -173,9 +174,9 @@ internal fun LineItemCard(
                         )
                     }
                     if (totals.net == 0L && line.description.isNotBlank()) {
-                        Text("Complimentary", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.secondary)
+                        Text("Complimentary", style = MaterialTheme.typography.titleSmall, color = Studio.colors.paid)
                     } else {
-                        AnimatedMoney(totals.net, style = MaterialTheme.typography.titleMedium)
+                        AnimatedMoney(totals.net, style = Studio.type.figureM, color = Studio.colors.figure)
                     }
                 }
             }

@@ -42,6 +42,22 @@ import com.lincyapps.studioledger.data.DiscountMode
 import com.lincyapps.studioledger.domain.Money
 import com.lincyapps.studioledger.ui.components.MoneyField
 import com.lincyapps.studioledger.ui.theme.MoneyStyle
+import com.lincyapps.studioledger.ui.theme.Studio
+import com.lincyapps.studioledger.ui.theme.Accent
+import com.lincyapps.studioledger.ui.theme.Accents
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Brush
+import androidx.compose.material.icons.outlined.Checkroom
+import androidx.compose.material.icons.outlined.ContentCut
+import androidx.compose.material.icons.outlined.Face
+import androidx.compose.material.icons.outlined.Inventory2
+import androidx.compose.material.icons.outlined.PanTool
+import androidx.compose.material.icons.outlined.Spa
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 
 /** None / % / ₹ toggle plus the matching value field. Value is bp for PCT, paise for FLAT. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -65,7 +81,7 @@ internal fun DiscountEditor(
                 ) { Text(label, maxLines = 1) }
             }
         }
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(Studio.space.sm))
         Column(Modifier.weight(1f)) {
             when (mode) {
                 DiscountMode.NONE -> Text(
@@ -101,7 +117,7 @@ internal fun DiscountEditor(
                 DiscountMode.FLAT -> {
                     MoneyField(value, { onChange(DiscountMode.FLAT, it) }, "Discount")
                     if (maxFlat != null && value > maxFlat) {
-                        Text("More than the amount", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(start = 12.dp, top = 2.dp))
+                        Text("More than the amount", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(start = Studio.space.sm, top = Studio.space.xxs))
                     }
                 }
             }
@@ -115,19 +131,18 @@ internal fun QtyStepper(qty: Int, onChange: (Int) -> Unit, modifier: Modifier = 
     Surface(
         modifier = modifier,
         shape = MaterialTheme.shapes.small,
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        color = Studio.colors.sunken,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { onChange((qty - 1).coerceAtLeast(1)) }, enabled = qty > 1, modifier = Modifier.size(44.dp)) {
-                Icon(Icons.Outlined.Remove, contentDescription = "Decrease quantity", modifier = Modifier.size(18.dp))
+            IconButton(onClick = { onChange((qty - 1).coerceAtLeast(1)) }, enabled = qty > 1, modifier = Modifier.size(Studio.space.touch)) {
+                Icon(Icons.Outlined.Remove, contentDescription = "Decrease quantity", modifier = Modifier.size(Studio.size.iconSmall))
             }
-            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(36.dp)) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(Studio.size.chip)) {
                 Text("Qty", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(qty.toString(), style = MaterialTheme.typography.titleMedium.merge(MoneyStyle), textAlign = TextAlign.Center)
             }
-            IconButton(onClick = { onChange((qty + 1).coerceAtMost(999)) }, enabled = qty < 999, modifier = Modifier.size(44.dp)) {
-                Icon(Icons.Outlined.Add, contentDescription = "Increase quantity", modifier = Modifier.size(18.dp))
+            IconButton(onClick = { onChange((qty + 1).coerceAtMost(999)) }, enabled = qty < 999, modifier = Modifier.size(Studio.space.touch)) {
+                Icon(Icons.Outlined.Add, contentDescription = "Increase quantity", modifier = Modifier.size(Studio.size.iconSmall))
             }
         }
     }
@@ -136,12 +151,12 @@ internal fun QtyStepper(qty: Int, onChange: (Int) -> Unit, modifier: Modifier = 
 /** Label + supporting text + switch row. */
 @Composable
 internal fun SwitchRow(title: String, checked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier, subtitle: String? = null) {
-    Row(modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.fillMaxWidth().padding(vertical = Studio.space.xxs), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
             if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(Studio.space.sm))
         Switch(checked = checked, onCheckedChange = onChange)
     }
 }
@@ -150,9 +165,9 @@ internal fun SwitchRow(title: String, checked: Boolean, onChange: (Boolean) -> U
 @Composable
 internal fun InfoBanner(text: String, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.tertiary) {
     Surface(modifier = modifier.fillMaxWidth(), shape = MaterialTheme.shapes.small, color = color.copy(alpha = 0.10f)) {
-        Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Outlined.Info, null, tint = color, modifier = Modifier.size(20.dp))
-            Spacer(Modifier.width(10.dp))
+        Row(Modifier.padding(horizontal = Studio.space.sm, vertical = Studio.space.sm), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.Info, null, tint = color, modifier = Modifier.size(Studio.size.iconSmall))
+            Spacer(Modifier.width(Studio.space.sm))
             Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
         }
     }
@@ -161,7 +176,7 @@ internal fun InfoBanner(text: String, modifier: Modifier = Modifier, color: Colo
 /** Totals row with optional emphasis. */
 @Composable
 internal fun TotalRow(label: String, value: String, modifier: Modifier = Modifier, strong: Boolean = false, color: Color = Color.Unspecified) {
-    Row(modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+    Row(modifier.fillMaxWidth().padding(vertical = Studio.space.xxs), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
         Text(
             label,
             style = if (strong) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyMedium,
@@ -169,5 +184,36 @@ internal fun TotalRow(label: String, value: String, modifier: Modifier = Modifie
             modifier = Modifier.weight(1f),
         )
         Text(value, style = (if (strong) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyMedium).merge(MoneyStyle), color = color)
+    }
+}
+
+// ---------------------------------------------------------------- v2 helpers
+
+/** Accent for a service category; null (custom line) is slate. */
+internal fun categoryAccent(category: String?): Accent = if (category == null) Accents.slate else Accents.category(category)
+
+internal fun categoryIcon(category: String?): ImageVector = when (category?.lowercase()) {
+    "makeup" -> Icons.Outlined.Brush
+    "hair" -> Icons.Outlined.ContentCut
+    "draping" -> Icons.Outlined.Checkroom
+    "mehendi" -> Icons.Outlined.Spa
+    "nails" -> Icons.Outlined.PanTool
+    "skin", "grooming" -> Icons.Outlined.Face
+    "add-ons" -> Icons.Outlined.AutoAwesome
+    else -> Icons.Outlined.Inventory2
+}
+
+/** White 18 dp card with a sentence-case title; no border (v2). */
+@Composable
+internal fun EditorSection(modifier: Modifier = Modifier, title: String? = null, trailing: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
+    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(Studio.radius.card)).background(Studio.colors.card).padding(Studio.space.md)) {
+        if (title != null || trailing != null) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                if (title != null) Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                trailing?.invoke()
+            }
+            Spacer(Modifier.height(Studio.space.xs))
+        }
+        content()
     }
 }

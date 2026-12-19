@@ -55,6 +55,11 @@ import com.lincyapps.studioledger.data.ServiceItem
 import com.lincyapps.studioledger.data.ServicePackage
 import com.lincyapps.studioledger.ui.components.MoneyText
 import com.lincyapps.studioledger.ui.theme.MoneyStyle
+import com.lincyapps.studioledger.ui.theme.Studio
+import com.lincyapps.studioledger.ui.theme.Accents
+import com.lincyapps.studioledger.ui.components.AccentTile
+import com.lincyapps.studioledger.ui.components.SpotIllustration
+import androidx.compose.foundation.shape.RoundedCornerShape
 
 private const val ALL = "All"
 private const val PACKAGES = "Packages"
@@ -95,11 +100,11 @@ internal fun CatalogueSheet(
     val grouped = shownServices.groupBy { it.category }
     val nameOf = remember(services) { services.associate { it.id to it.name } }
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet, containerColor = MaterialTheme.colorScheme.surfaceContainerLowest) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet, containerColor = Studio.colors.card) {
         Column(Modifier.navigationBarsPadding()) {
-            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(start = Studio.space.lg, end = Studio.space.sm), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Add from catalogue", style = MaterialTheme.typography.titleLarge)
+                    Text("Add a service", style = MaterialTheme.typography.headlineSmall)
                     val added = counts.values.sum()
                     Text(
                         if (added > 0) "$added on this bill · tap again to add more" else "Tap to add · tap again for more qty",
@@ -108,10 +113,10 @@ internal fun CatalogueSheet(
                 }
                 TextButton(onClick = onDismiss) { Text("Done") }
             }
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(Studio.space.sm))
             OutlinedTextField(
                 value = query, onValueChange = { query = it },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = Studio.space.md),
                 singleLine = true,
                 placeholder = { Text("Search services & packages") },
                 leadingIcon = { Icon(Icons.Outlined.Search, null) },
@@ -120,19 +125,19 @@ internal fun CatalogueSheet(
             )
             if (categories.size > 2) {
                 LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(horizontal = Studio.space.md, vertical = Studio.space.xs),
+                    horizontalArrangement = Arrangement.spacedBy(Studio.space.xs),
                 ) {
                     items(categories, key = { it }) { c ->
                         FilterChip(selected = category == c, onClick = { category = c }, label = { Text(c) })
                     }
                 }
-            } else Spacer(Modifier.height(8.dp))
+            } else Spacer(Modifier.height(Studio.space.xs))
 
             LazyColumn(
                 modifier = Modifier.fillMaxWidth().heightIn(min = 240.dp, max = 560.dp),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(start = Studio.space.md, end = Studio.space.md, bottom = Studio.space.xl),
+                verticalArrangement = Arrangement.spacedBy(Studio.space.xs),
             ) {
                 if (active.isEmpty() && packages.isEmpty()) {
                     item(key = "empty") {
@@ -146,7 +151,7 @@ internal fun CatalogueSheet(
                     items(shownPackages, key = { "p-" + it.id }) { p ->
                         val meta = p.components.mapNotNull { c -> nameOf[c.serviceId]?.let { if (c.qty > 1) "$it ×${c.qty}" else it } }.joinToString(", ")
                             .ifBlank { p.description }
-                        CatalogueRow(p.name, meta, p.ratePaise, counts[p.id] ?: 0) { onAddPackage(p) }
+                        CatalogueRow(p.name, meta, p.ratePaise, counts[p.id] ?: 0, "Makeup") { onAddPackage(p) }
                     }
                 }
                 grouped.forEach { (cat, list) ->
@@ -156,7 +161,7 @@ internal fun CatalogueSheet(
                             s.durationMin?.let { m -> if (m >= 60) "${m / 60} h" + (if (m % 60 > 0) " ${m % 60} min" else "") else "$m min" },
                             s.description.ifBlank { null },
                         ).joinToString(" · ")
-                        CatalogueRow(s.name, meta, s.ratePaise, counts[s.id] ?: 0) { onAddService(s) }
+                        CatalogueRow(s.name, meta, s.ratePaise, counts[s.id] ?: 0, if (s.isAddOn) "Add-ons" else s.category) { onAddService(s) }
                     }
                 }
             }
@@ -167,50 +172,52 @@ internal fun CatalogueSheet(
 @Composable
 private fun GroupHeader(text: String) {
     Text(
-        text.uppercase(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(top = 8.dp, bottom = 2.dp, start = 4.dp),
+        text, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(top = Studio.space.xs, bottom = Studio.space.xxs, start = Studio.space.xxs),
     )
 }
 
 @Composable
 private fun EmptyCatalogue(title: String, hint: String) {
-    Column(Modifier.fillMaxWidth().padding(vertical = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Icon(Icons.Outlined.Inventory2, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(36.dp))
-        Spacer(Modifier.height(10.dp))
+    Column(Modifier.fillMaxWidth().padding(vertical = Studio.space.xxl), horizontalAlignment = Alignment.CenterHorizontally) {
+        SpotIllustration(Icons.Outlined.Inventory2, Accents.sindoor, size = Studio.size.chart / 2)
+        Spacer(Modifier.height(Studio.space.sm))
         Text(title, style = MaterialTheme.typography.titleMedium)
         Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
 @Composable
-private fun CatalogueRow(name: String, meta: String, ratePaise: Long, count: Int, onClick: () -> Unit) {
+private fun CatalogueRow(name: String, meta: String, ratePaise: Long, count: Int, category: String?, onClick: () -> Unit) {
     val selected = count > 0
     Surface(
         onClick = onClick,
-        shape = MaterialTheme.shapes.medium,
-        color = if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f) else MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = RoundedCornerShape(Studio.radius.card),
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer else Studio.colors.sunken,
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(horizontal = Studio.space.sm, vertical = Studio.space.sm), verticalAlignment = Alignment.CenterVertically) {
+            AccentTile(categoryIcon(category), categoryAccent(category))
+            Spacer(Modifier.width(Studio.space.sm))
             Column(Modifier.weight(1f)) {
                 Text(name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (meta.isNotBlank()) Text(meta, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(Studio.space.sm))
             MoneyText(ratePaise, style = MaterialTheme.typography.titleSmall)
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(Studio.space.sm))
             AnimatedContent(
                 targetState = count,
                 transitionSpec = { (scaleIn() + fadeIn()) togetherWith fadeOut() },
                 label = "count",
             ) { c ->
                 Box(
-                    Modifier.size(30.dp).clip(CircleShape)
+                    Modifier.size(Studio.size.chip).clip(CircleShape)
                         .background(if (c > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest),
                     contentAlignment = Alignment.Center,
                 ) {
                     if (c > 0) Text(c.toString(), color = MaterialTheme.colorScheme.onPrimary, style = MaterialTheme.typography.labelLarge.merge(MoneyStyle))
-                    else Icon(Icons.Outlined.Add, contentDescription = "Add", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                    else Icon(Icons.Outlined.Add, contentDescription = "Add", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(Studio.size.iconSmall))
                 }
             }
         }

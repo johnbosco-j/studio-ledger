@@ -146,20 +146,32 @@ fun AppRoot() {
                                 }
                             },
                             icon = { Icon(t.icon, contentDescription = t.label) },
-                            label = { Text(t.label) },
+                            // At very large font sizes the tab labels would wrap mid-word; icons keep their TalkBack labels.
+                            label = if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f) null else ({ Text(t.label, maxLines = 1, softWrap = false) }),
                         )
                     }
                 }
             }
         },
         floatingActionButton = {
-            AnimatedVisibility(visible = onTab && route != Routes.MORE, enter = scaleIn() + fadeIn(), exit = scaleOut() + fadeOut()) {
-                FloatingActionButton(
-                    onClick = { showCreate = true },
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                    shape = CircleShape,
-                ) { Icon(Icons.Outlined.Add, contentDescription = "Create") }
+            // The main job of each tab is one tap away (DESIGN.md: "main action one tap from the tab").
+            val fab: Pair<String, () -> Unit>? = when (route) {
+                Routes.HOME, Routes.BILLS -> "New bill" to { nav.navigate(Routes.billEdit(type = BillType.INVOICE)) }
+                Routes.CALENDAR -> "New booking" to { nav.navigate(Routes.bookingEdit()) }
+                Routes.CLIENTS -> "New client" to { nav.navigate(Routes.clientEdit()) }
+                else -> null
+            }
+            AnimatedVisibility(visible = fab != null, enter = scaleIn() + fadeIn(), exit = scaleOut() + fadeOut()) {
+                if (fab != null) {
+                    androidx.compose.material3.ExtendedFloatingActionButton(
+                        onClick = fab.second,
+                        icon = { Icon(Icons.Outlined.Add, contentDescription = null) },
+                        text = { Text(fab.first) },
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                        shape = MaterialTheme.shapes.large,
+                    )
+                }
             }
         },
     ) { pad ->

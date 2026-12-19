@@ -26,7 +26,9 @@ import java.time.ZoneId
 /**
  * Local reminders via inexact AlarmManager alarms (no exact-alarm permission needed):
  *  - each upcoming booking event: 1 day before at 09:00, and 2 hours before its start time;
- *  - a daily 08:00 agenda of today's events.
+ *  - a daily 08:00 agenda of today's events;
+ *  - a backup reminder at 19:00 once data hasn't been backed up for settings.backupReminderDays days,
+ *    repeated weekly until a backup is made (independent of the booking-reminder switch).
  * Request codes are stable hashes of (eventId + kind); the scheduled set is kept in
  * SharedPreferences so stale alarms can be cancelled on every reschedule.
  */
@@ -35,11 +37,16 @@ object Reminders {
     private const val PREFS = "reminders"
     private const val KEY_CODES = "codes"
     private const val AGENDA_CODE = 0x5A6E_0008
+    private const val BACKUP_CODE = 0x5A6E_0010
+    internal const val BACKUP_NOTIFICATION_ID = 0x5A6E_0011
+    private const val DAY_MS = 86_400_000L
     private const val MAX_ALARMS = 400
     private const val HORIZON_DAYS = 120L
 
     internal const val ACTION_EVENT = "com.lincyapps.studioledger.action.EVENT_REMINDER"
     internal const val ACTION_AGENDA = "com.lincyapps.studioledger.action.DAILY_AGENDA"
+    internal const val ACTION_BACKUP = "com.lincyapps.studioledger.action.BACKUP_REMINDER"
+    const val BACKUP_CHANNEL = "backup"
     internal const val EXTRA_TITLE = "title"
     internal const val EXTRA_TEXT = "text"
     internal const val EXTRA_ID = "nid"
@@ -50,6 +57,11 @@ object Reminders {
             description = "Reminders a day before and 2 hours before each booking, plus a morning agenda."
         }
         nm.createNotificationChannel(ch)
+        nm.createNotificationChannel(
+            NotificationChannel(BACKUP_CHANNEL, "Backup reminders", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = "A weekly nudge to back up when your data hasn't been saved off this phone for a while."
+            },
+        )
     }
 
     fun rescheduleAll(context: Context, data: AppData) {
@@ -62,6 +74,7 @@ object Reminders {
             s.toIntOrNull()?.let { cancel(ctx, am, ACTION_EVENT, it) }
         }
         cancel(ctx, am, ACTION_AGENDA, AGENDA_CODE)
+        scheduleBackup(ctx, data)
 
         if (!data.settings.remindersEnabled) {
             prefs.edit().putStringSet(KEY_CODES, emptySet()).apply()
@@ -123,9 +136,41 @@ object Reminders {
         prefs.edit().putStringSet(KEY_CODES, codes).apply()
     }
 
+    /** True when a backup reminder should show now: reminders on, there is data, and the last backup is too old. */
+    internal fun backupDue(data: AppData, now: Long = System.currentTimeMillis()): Boolean {
+        val days = data.settings.backupReminderDays
+        if (days <= 0) return false
+        val hasData = data.bills.isNotEmpty() || data.bookings.isNotEmpty() || data.clients.isNotEmpty() || data.expenses.isNotEmpty()
+        return hasData && now - data.settings.lastBackupAt >= days * DAY_MS
+    }
+
+    /**
+     * Schedules the next backup check (inexact, one-shot) at 19:00 on the day the backup becomes due,
+     * or [afterNag] days later when we have just reminded. Cancels it when backup reminders are off.
+     */
+    internal fun scheduleBackup(context: Context, data: AppData, afterNag: Boolean = false) {
+        val ctx = context.applicationContext
+        val am = ctx.getSystemService(AlarmManager::class.java) ?: return
+        cancel(ctx, am, ACTION_BACKUP, BACKUP_CODE)
+        val days = data.settings.backupReminderDays
+        if (days <= 0) return
+        val zone = ZoneId.systemDefault()
+        val now = System.currentTimeMillis()
+        val dueAt = if (afterNag) now + 7 * DAY_MS else maxOf(data.settings.lastBackupAt + days * DAY_MS, now)
+        var at = java.time.Instant.ofEpochMilli(dueAt).atZone(zone).toLocalDate().atTime(19, 0).atZone(zone)
+        if (at.toInstant().toEpochMilli() <= now) at = at.plusDays(1)
+        val pi = PendingIntent.getBroadcast(
+            ctx, BACKUP_CODE, Intent(ctx, ReminderReceiver::class.java).setAction(ACTION_BACKUP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        try {
+            am.set(AlarmManager.RTC_WAKEUP, at.toInstant().toEpochMilli(), pi)
+        } catch (_: Exception) { }
+    }
+
     private fun codeOf(eventId: String, kind: String): Int {
         val h = (eventId + "#" + kind).hashCode()
-        return if (h == AGENDA_CODE) h + 1 else h
+        return if (h == AGENDA_CODE || h == BACKUP_CODE) h + 2 else h
     }
 
     private fun cancel(ctx: Context, am: AlarmManager, action: String, code: Int) {
@@ -137,7 +182,7 @@ object Reminders {
         pi.cancel()
     }
 
-    internal fun post(ctx: Context, id: Int, title: String, text: String, lines: List<String> = emptyList()) {
+    internal fun post(ctx: Context, id: Int, title: String, text: String, lines: List<String> = emptyList(), channel: String = CHANNEL) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) return
@@ -149,7 +194,7 @@ object Reminders {
             Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val b = NotificationCompat.Builder(ctx, CHANNEL)
+        val b = NotificationCompat.Builder(ctx, channel)
             .setSmallIcon(android.R.drawable.ic_popup_reminder)
             .setContentTitle(title)
             .setContentText(text)
@@ -176,6 +221,18 @@ class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val repo = (context.applicationContext as? App)?.repo ?: return
         val data = repo.data.value
+        if (intent.action == Reminders.ACTION_BACKUP) {
+            if (Reminders.backupDue(data)) {
+                val last = data.settings.lastBackupAt
+                val text = if (last <= 0L) "You haven't made a backup yet. Save a copy to Drive or another phone."
+                else "Last backup ${(System.currentTimeMillis() - last) / 86_400_000L} days ago. Save a fresh copy."
+                Reminders.post(context, Reminders.BACKUP_NOTIFICATION_ID, "Back up your data — it lives only on this phone", text, channel = Reminders.BACKUP_CHANNEL)
+                Reminders.scheduleBackup(context, data, afterNag = true)
+            } else {
+                Reminders.scheduleBackup(context, data)
+            }
+            return
+        }
         if (!data.settings.remindersEnabled) return
         when (intent.action) {
             Reminders.ACTION_EVENT -> {

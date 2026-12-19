@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
@@ -93,10 +94,19 @@ import com.lincyapps.studioledger.ui.components.DateField
 import com.lincyapps.studioledger.ui.components.Field
 import com.lincyapps.studioledger.ui.components.KV
 import com.lincyapps.studioledger.ui.components.MoneyField
-import com.lincyapps.studioledger.ui.components.SectionCard
 import com.lincyapps.studioledger.ui.components.TimeField
-import com.lincyapps.studioledger.ui.theme.Danger
-import com.lincyapps.studioledger.ui.theme.Warning
+import com.lincyapps.studioledger.ui.components.AccentTile
+import com.lincyapps.studioledger.ui.components.staggerIn
+import com.lincyapps.studioledger.ui.theme.Accents
+import com.lincyapps.studioledger.ui.theme.Studio
+import com.lincyapps.studioledger.ui.theme.bg
+import com.lincyapps.studioledger.ui.theme.fg
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.draw.clip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material.icons.outlined.EventNote
 
 private data class CatalogueOption(val label: String, val sub: String, val ratePaise: Long, val serviceId: String?)
 
@@ -204,19 +214,19 @@ fun BookingEditScreen(nav: NavHostController, bookingId: String?, date: Long?, c
             })
         },
         bottomBar = {
-            Surface(color = MaterialTheme.colorScheme.surfaceContainerLowest, shadowElevation = 8.dp) {
+            Surface(color = MaterialTheme.colorScheme.surfaceContainerLowest, shadowElevation = Studio.elevation.floating) {
                 Row(
                     Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
-                        .padding(horizontal = 20.dp, vertical = 12.dp),
+                        .padding(horizontal = Studio.space.lg, vertical = Studio.space.sm),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(Modifier.weight(1f)) {
                         Text("Estimated total", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        AnimatedMoney(total, style = MaterialTheme.typography.titleLarge)
+                        AnimatedMoney(total, style = Studio.type.figureL, color = Studio.colors.figure)
                     }
-                    Button(onClick = { save() }, modifier = Modifier.height(48.dp)) {
-                        Icon(Icons.Outlined.Check, null, Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
+                    Button(onClick = { save() }, modifier = Modifier.heightIn(min = Studio.space.touch)) {
+                        Icon(Icons.Outlined.Check, null, Modifier.size(Studio.size.iconSmall))
+                        Spacer(Modifier.width(Studio.space.xs))
                         Text(if (existing == null) "Save booking" else "Save changes")
                     }
                 }
@@ -225,17 +235,15 @@ fun BookingEditScreen(nav: NavHostController, bookingId: String?, date: Long?, c
     ) { pad ->
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = pad.calculateTopPadding() + 8.dp, bottom = pad.calculateBottomPadding() + 96.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(start = Studio.space.gutter, end = Studio.space.gutter, top = pad.calculateTopPadding() + Studio.space.xs, bottom = pad.calculateBottomPadding() + Studio.space.listBottom),
+            verticalArrangement = Arrangement.spacedBy(Studio.space.sm),
         ) {
             if (errors.isNotEmpty()) {
                 item(key = "errors") {
-                    Surface(shape = RoundedCornerShape(16.dp), color = Danger.copy(alpha = 0.08f), border = BorderStroke(1.dp, Danger.copy(alpha = 0.3f))) {
-                        Row(Modifier.fillMaxWidth().padding(14.dp)) {
-                            Icon(Icons.Outlined.ErrorOutline, null, tint = Danger)
-                            Spacer(Modifier.width(10.dp))
-                            Column { errors.forEach { Text(it, style = MaterialTheme.typography.bodyMedium, color = Danger) } }
-                        }
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(Studio.radius.card)).background(Accents.sindoor.bg()).padding(Studio.space.md)) {
+                        Icon(Icons.Outlined.ErrorOutline, null, tint = Accents.sindoor.fg())
+                        Spacer(Modifier.width(Studio.space.sm))
+                        Column { errors.forEach { Text(it, style = MaterialTheme.typography.bodyMedium, color = Accents.sindoor.fg()) } }
                     }
                 }
             }
@@ -246,7 +254,7 @@ fun BookingEditScreen(nav: NavHostController, bookingId: String?, date: Long?, c
                     if (client != null) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Avatar(client.name, size = 44)
-                            Spacer(Modifier.width(12.dp))
+                            Spacer(Modifier.width(Studio.space.sm))
                             Column(Modifier.weight(1f)) {
                                 Text(client.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 val sub = listOf(client.phone, client.city).filter { it.isNotBlank() }.joinToString("  ·  ")
@@ -255,14 +263,14 @@ fun BookingEditScreen(nav: NavHostController, bookingId: String?, date: Long?, c
                             TextButton(onClick = { showPicker = true }) { Text("Change") }
                         }
                     } else {
-                        OutlinedButton(onClick = { showPicker = true }, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(12.dp)) {
-                            Icon(Icons.Outlined.PersonAdd, null, Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
+                        OutlinedButton(onClick = { showPicker = true }, modifier = Modifier.fillMaxWidth().heightIn(min = Studio.space.touch), shape = RoundedCornerShape(Studio.radius.tile)) {
+                            Icon(Icons.Outlined.PersonAdd, null, Modifier.size(Studio.size.iconSmall))
+                            Spacer(Modifier.width(Studio.space.xs))
                             Text("Choose or add client")
                         }
                         if (errors.any { it.startsWith("Choose a client") }) {
-                            Spacer(Modifier.height(6.dp))
-                            Text("A booking needs a client.", color = Danger, style = MaterialTheme.typography.bodySmall)
+                            Spacer(Modifier.height(Studio.space.xs))
+                            Text("A booking needs a client.", color = Studio.colors.owed, style = MaterialTheme.typography.bodySmall)
                         }
                     }
                 }
@@ -272,19 +280,16 @@ fun BookingEditScreen(nav: NavHostController, bookingId: String?, date: Long?, c
             item(key = "basics") {
                 SectionCard(title = "Booking") {
                     Field(draft.title, { draft = draft.copy(title = it) }, "Title (optional)", placeholder = "e.g. Ananya's wedding")
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(Studio.space.sm))
                     Text("Status", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(Modifier.height(6.dp))
+                    Spacer(Modifier.height(Studio.space.xs))
                     ChoiceChips(BookingStatus.entries.toList(), draft.status, { it.label }, { draft = draft.copy(status = it) })
                 }
             }
 
             // ---------- events ----------
             item(key = "eventsHeader") {
-                Row(Modifier.fillMaxWidth().padding(start = 4.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Event days", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                    Text("${draft.events.size}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+                SectionTitle("Event days", meta = "${draft.events.size}")
             }
             itemsIndexed(draft.events, key = { _, e -> e.id }) { index, e ->
                 EventEditor(
@@ -300,7 +305,7 @@ fun BookingEditScreen(nav: NavHostController, bookingId: String?, date: Long?, c
                         rateKeys = rateKeys + (e.id to (rateKeys[e.id] ?: 0) + 1)
                     },
                     onRemove = { removeEventId = e.id },
-                    modifier = Modifier.animateItem(),
+                    modifier = Modifier.animateItem().staggerIn(index + 2, e.id),
                 )
             }
             item(key = "addEvent") {
@@ -310,11 +315,11 @@ fun BookingEditScreen(nav: NavHostController, bookingId: String?, date: Long?, c
                         val ev = newEvent(date = (last?.date ?: date ?: Dates.today()) + if (last != null) 1 else 0, occasion = "Reception", venue = last?.venue.orEmpty())
                         draft = draft.copy(events = draft.events + ev)
                     },
-                    modifier = Modifier.fillMaxWidth().height(52.dp),
-                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = Studio.space.touch),
+                    shape = RoundedCornerShape(Studio.radius.card),
                 ) {
-                    Icon(Icons.Outlined.Add, null, Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
+                    Icon(Icons.Outlined.Add, null, Modifier.size(Studio.size.iconSmall))
+                    Spacer(Modifier.width(Studio.space.xs))
                     Text("Add another day")
                 }
             }
@@ -324,8 +329,8 @@ fun BookingEditScreen(nav: NavHostController, bookingId: String?, date: Long?, c
                 SectionCard(title = "Trial") {
                     SwitchRow("Client wants a trial", "Book a trial look before the big day", wantsTrial) { wantsTrial = it }
                     AnimatedVisibility(wantsTrial) {
-                        Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Column(Modifier.padding(top = Studio.space.xs), verticalArrangement = Arrangement.spacedBy(Studio.space.sm)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(Studio.space.sm)) {
                                 DateField(draft.trialDate, { draft = draft.copy(trialDate = it) }, "Trial date", Modifier.weight(1f), clearable = true)
                                 MoneyField(draft.trialFeePaise, { draft = draft.copy(trialFeePaise = it) }, "Trial fee", Modifier.weight(1f))
                             }
@@ -341,18 +346,18 @@ fun BookingEditScreen(nav: NavHostController, bookingId: String?, date: Long?, c
             item(key = "tags") {
                 SectionCard(title = "Tags") {
                     val all = (PRESET_TAGS + draft.tags).distinct()
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(Studio.space.xs), verticalArrangement = Arrangement.spacedBy(Studio.space.xxs)) {
                         all.forEach { t ->
                             val on = t in draft.tags
                             FilterChip(
                                 selected = on,
                                 onClick = { draft = draft.copy(tags = if (on) draft.tags - t else draft.tags + t) },
                                 label = { Text(t) },
-                                leadingIcon = if (on) ({ Icon(Icons.Outlined.Check, null, Modifier.size(16.dp)) }) else null,
+                                leadingIcon = if (on) ({ Icon(Icons.Outlined.Check, null, Modifier.size(Studio.size.iconSmall)) }) else null,
                             )
                         }
                     }
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(Studio.space.xs))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         OutlinedTextField(
                             value = customTag, onValueChange = { customTag = it.take(30) },
@@ -360,7 +365,7 @@ fun BookingEditScreen(nav: NavHostController, bookingId: String?, date: Long?, c
                             shape = MaterialTheme.shapes.small,
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                         )
-                        Spacer(Modifier.width(8.dp))
+                        Spacer(Modifier.width(Studio.space.xs))
                         FilledTonalIconButton(
                             enabled = customTag.isNotBlank(),
                             onClick = {
@@ -377,11 +382,11 @@ fun BookingEditScreen(nav: NavHostController, bookingId: String?, date: Long?, c
             item(key = "details") {
                 SectionCard(title = "More details") {
                     Field(draft.staffNames, { draft = draft.copy(staffNames = it) }, "Staff / artists", placeholder = "e.g. Meera, Kavya")
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(Studio.space.sm))
                     Text("Source", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(Modifier.height(6.dp))
+                    Spacer(Modifier.height(Studio.space.xs))
                     ChoiceChips(SOURCES, draft.source.ifBlank { null }, { it }, { s -> draft = draft.copy(source = if (draft.source == s) "" else s) })
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(Studio.space.sm))
                     Field(draft.notes, { draft = draft.copy(notes = it) }, "Notes", singleLine = false, minLines = 3, placeholder = "Outfit colours, jewellery, special requests…")
                 }
             }
@@ -396,7 +401,7 @@ fun BookingEditScreen(nav: NavHostController, bookingId: String?, date: Long?, c
                         val label = "${e.occasion} · ${Dates.short(e.date)}" + if (e.peopleCount > 1) "  (${e.peopleCount} × ${Money.format(e.ratePaise)})" else ""
                         KV(label, Money.format(e.totalPaise()))
                     }
-                    HorizontalDivider(Modifier.padding(vertical = 6.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                    HorizontalDivider(Modifier.padding(vertical = Studio.space.xs), color = MaterialTheme.colorScheme.outlineVariant)
                     KV("Estimated package total", Money.format(total), bold = true)
                     if (wantsTrial && draft.trialFeePaise > 0) {
                         KV("Trial fee" + if (draft.trialPaid) " (paid)" else "", Money.format(draft.trialFeePaise))
@@ -405,7 +410,7 @@ fun BookingEditScreen(nav: NavHostController, bookingId: String?, date: Long?, c
                             KV("Expected balance", Money.format((total - draft.trialFeePaise).coerceAtLeast(0)), bold = true)
                         }
                     }
-                    Spacer(Modifier.height(4.dp))
+                    Spacer(Modifier.height(Studio.space.xxs))
                     Text(
                         "Final amounts, discounts and GST are set on the invoice.",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -443,12 +448,12 @@ fun BookingEditScreen(nav: NavHostController, bookingId: String?, date: Long?, c
 
 @Composable
 private fun SwitchRow(title: String, subtitle: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(vertical = Studio.space.xxs), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
             if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(Studio.space.sm))
         Switch(checked = checked, onCheckedChange = onChange)
     }
 }
@@ -468,35 +473,33 @@ private fun EventEditor(
     modifier: Modifier = Modifier,
 ) {
     var menu by remember { mutableStateOf(false) }
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-    ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    val accent = Accents.occasion(event.occasion)
+    Row(modifier.fillMaxWidth().clip(RoundedCornerShape(Studio.radius.card)).background(Studio.colors.card).height(androidx.compose.foundation.layout.IntrinsicSize.Min)) {
+        Box(Modifier.width(Studio.size.statusBar * 2).fillMaxHeight().background(accent.fg()))
+        Column(Modifier.weight(1f).padding(Studio.space.md), verticalArrangement = Arrangement.spacedBy(Studio.space.sm)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.primaryContainer) {
-                    Text("Day ${index + 1}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
+                AccentTile(Icons.Outlined.EventNote, accent)
+                Spacer(Modifier.width(Studio.space.sm))
+                Column(Modifier.weight(1f)) {
+                    Text("Day ${index + 1}", style = MaterialTheme.typography.labelLarge, color = accent.fg())
+                    Text(Dates.day(event.date), style = MaterialTheme.typography.headlineSmall)
                 }
-                Spacer(Modifier.width(10.dp))
-                Text(Dates.day(event.date), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                 if (canRemove) IconButton(onClick = onRemove) { Icon(Icons.Outlined.DeleteOutline, "Remove day", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
 
-            ChoiceChips(OCCASIONS, event.occasion, { it }, { o -> onChange { it.copy(occasion = o) } })
+            OccasionChips(event.occasion) { o -> onChange { it.copy(occasion = o) } }
 
             DateField(event.date, { d -> if (d != null) onChange { it.copy(date = d) } }, "Date")
 
             if (conflicts.isNotEmpty()) {
-                Surface(shape = RoundedCornerShape(12.dp), color = Warning.copy(alpha = 0.10f), border = BorderStroke(1.dp, Warning.copy(alpha = 0.35f))) {
-                    Row(Modifier.fillMaxWidth().padding(12.dp)) {
-                        Icon(Icons.Outlined.WarningAmber, null, tint = Warning, modifier = Modifier.size(20.dp))
-                        Spacer(Modifier.width(10.dp))
+                Box(Modifier.clip(RoundedCornerShape(Studio.radius.tile)).background(Accents.haldi.bg())) {
+                    Row(Modifier.fillMaxWidth().padding(Studio.space.sm)) {
+                        Icon(Icons.Outlined.WarningAmber, null, tint = Accents.haldi.fg(), modifier = Modifier.size(Studio.size.icon))
+                        Spacer(Modifier.width(Studio.space.sm))
                         Column {
                             Text(
                                 if (conflicts.size == 1) "You already have a booking on this date" else "You already have ${conflicts.size} bookings on this date",
-                                style = MaterialTheme.typography.labelLarge, color = Warning,
+                                style = MaterialTheme.typography.labelLarge, color = Accents.haldi.fg(),
                             )
                             conflicts.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface) }
                         }
@@ -504,13 +507,13 @@ private fun EventEditor(
                 }
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(Studio.space.sm)) {
                 TimeField(event.startMin, { m -> onChange { it.copy(startMin = m) } }, "Start", Modifier.weight(1f))
                 TimeField(event.endMin, { m -> onChange { it.copy(endMin = m) } }, "End", Modifier.weight(1f))
             }
             val s = event.startMin; val en = event.endMin
             if (s != null && en != null && en <= s) {
-                Text("End time should be after the start time.", style = MaterialTheme.typography.bodySmall, color = Danger)
+                Text("End time must be after the start time. Pick a later end.", style = MaterialTheme.typography.bodySmall, color = Studio.colors.owed)
             }
 
             Field(event.venue, { v -> onChange { it.copy(venue = v) } }, "Venue", leading = Icons.Outlined.Place, placeholder = "Hall, hotel or home address")
@@ -523,10 +526,10 @@ private fun EventEditor(
             }
             if (catalogue.isNotEmpty()) {
                 Box {
-                    TextButton(onClick = { menu = true }, contentPadding = PaddingValues(horizontal = 4.dp)) {
+                    TextButton(onClick = { menu = true }, contentPadding = PaddingValues(horizontal = Studio.space.xxs)) {
                         Text("Pick from your services & packages")
                     }
-                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, modifier = Modifier.widthIn(min = 260.dp)) {
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, modifier = Modifier.widthIn(min = Studio.size.chart + Studio.space.xxxl * 2.5f)) {
                         catalogue.forEach { opt ->
                             DropdownMenuItem(
                                 text = {
@@ -535,7 +538,7 @@ private fun EventEditor(
                                             Text(opt.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                             Text(opt.sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
-                                        Spacer(Modifier.width(12.dp))
+                                        Spacer(Modifier.width(Studio.space.sm))
                                         Text(Money.format(opt.ratePaise), style = MaterialTheme.typography.labelLarge)
                                     }
                                 },
@@ -546,20 +549,20 @@ private fun EventEditor(
                 }
             }
 
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Studio.space.sm)) {
                 key(event.id, rateKey) {
                     MoneyField(event.ratePaise, { p -> onChange { it.copy(ratePaise = p) } }, "Rate per person", Modifier.weight(1f))
                 }
                 PeopleStepper(event.peopleCount) { n -> onChange { it.copy(peopleCount = n) } }
             }
 
-            Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.clip(RoundedCornerShape(Studio.radius.tile)).background(accent.bg())) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = Studio.space.md, vertical = Studio.space.sm), verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         if (event.peopleCount > 1) "${event.peopleCount} × ${Money.format(event.ratePaise)}" else "Event total",
                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f),
                     )
-                    AnimatedMoney(event.totalPaise(), style = MaterialTheme.typography.titleMedium)
+                    AnimatedMoney(event.totalPaise(), style = Studio.type.figureM, color = accent.fg())
                 }
             }
         }
@@ -571,13 +574,45 @@ private fun PeopleStepper(count: Int, onChange: (Int) -> Unit) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text("People", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Row(verticalAlignment = Alignment.CenterVertically) {
-            FilledTonalIconButton(onClick = { onChange((count - 1).coerceAtLeast(1)) }, enabled = count > 1, modifier = Modifier.size(36.dp)) {
-                Icon(Icons.Outlined.Remove, "Fewer people", Modifier.size(18.dp))
+            FilledTonalIconButton(onClick = { onChange((count - 1).coerceAtLeast(1)) }, enabled = count > 1, modifier = Modifier.size(Studio.space.touch)) {
+                Icon(Icons.Outlined.Remove, "Fewer people", Modifier.size(Studio.size.iconSmall))
             }
-            Text("$count", style = MaterialTheme.typography.titleMedium, modifier = Modifier.widthIn(min = 32.dp).padding(horizontal = 6.dp), color = if (count > 1) MaterialTheme.colorScheme.primary else Color.Unspecified, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-            FilledTonalIconButton(onClick = { onChange((count + 1).coerceAtMost(99)) }, enabled = count < 99, modifier = Modifier.size(36.dp)) {
-                Icon(Icons.Outlined.Add, "More people", Modifier.size(18.dp))
+            Text("$count", style = MaterialTheme.typography.titleMedium, modifier = Modifier.widthIn(min = Studio.space.xxl).padding(horizontal = Studio.space.xxs), color = if (count > 1) MaterialTheme.colorScheme.primary else Color.Unspecified, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            FilledTonalIconButton(onClick = { onChange((count + 1).coerceAtMost(99)) }, enabled = count < 99, modifier = Modifier.size(Studio.space.touch)) {
+                Icon(Icons.Outlined.Add, "More people", Modifier.size(Studio.size.iconSmall))
             }
+        }
+    }
+}
+
+/** Form section: Gloock title above a white borderless card. */
+@Composable
+private fun SectionCard(title: String, content: @Composable ColumnScope.() -> Unit) {
+    Column {
+        SectionTitle(title)
+        WhiteCard(content = content)
+    }
+}
+
+/** Occasion chips, each tinted with its occasion colour so the calendar and form agree. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun OccasionChips(selected: String, onSelect: (String) -> Unit) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(Studio.space.xs), verticalArrangement = Arrangement.spacedBy(Studio.space.xxs)) {
+        OCCASIONS.forEach { o ->
+            val a = Accents.occasion(o)
+            val on = o == selected
+            FilterChip(
+                selected = on,
+                onClick = { onSelect(o) },
+                label = { Text(o) },
+                leadingIcon = { StatusDot(a.fg()) },
+                colors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = a.bg(),
+                    selectedLabelColor = a.fg(),
+                    selectedLeadingIconColor = a.fg(),
+                ),
+            )
         }
     }
 }

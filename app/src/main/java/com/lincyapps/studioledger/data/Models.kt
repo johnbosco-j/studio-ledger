@@ -55,7 +55,7 @@ data class BusinessProfile(
     val logoPath: String? = null,     // absolute path inside filesDir/brand
     val signaturePath: String? = null,
     val signerName: String = "",
-    val accentColor: Long = 0xFFB03A5B,
+    val accentColor: Long = 0xFFA3153A,
     val defaultTerms: String = DEFAULT_TERMS,
     val defaultQuoteNotes: String = "",
     val footerNote: String = "Thank you for choosing us!",

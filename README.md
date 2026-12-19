@@ -1,6 +1,31 @@
 # Studio Ledger
 
+**Made by RivenDevs · Johnbosco J**
+
+
 A free, private, offline Android app for makeup artists and beauty studios. It handles bookings, clients, itemised bills and quotations with one-page A4 PDFs, payments and receipts, expenses and profit, and an assistant you can type or speak to.
+
+## Download
+Get the latest signed APK from the [Releases](../../releases) page. Install it on Android 8.0 or newer. You'll need to allow "Install unknown apps" for your browser or file manager.
+
+## What it does
+- **Bills and quotations:**
+  - itemised lines, line and bill discounts, GST (CGST/SGST/IGST), complimentary items and add-ons
+  - one-page A4 PDF with your logo, UPI QR code and signature
+  - shared on WhatsApp or printed
+- **Invoice numbers per financial year:** for example `INV/26-27/0001`, restarting every April, never reused.
+- **Payments:**
+  - advance, part and final payments by UPI, cash, card or bank
+  - receipts and refunds
+- **UPI QR on bills:** upload your QR, or let the app make one with the amount due.
+- **E-signatures:**
+  - your signature is added to every bill automatically, drawn on screen or photographed;
+  - the client can sign on the phone.
+- **Bookings:** calendar with event days, start and ready-by times, trials, cancellations (advance kept or refunded), date changes, reminders.
+- **Clients:** beauty profile, allergy alert, map location, dated notes, private look photos, WhatsApp templates.
+- **Money:** expenses and profit, dues to collect, a six-month chart.
+- **Assistant:** type or say "bill Priya bridal makeup 15000 advance 5000 gpay" and it fills everything in. It runs entirely on the phone.
+- **Backup:** backup and restore to a file of your choice, plus CSV export.
 
 ## Privacy
 - **No internet permission:** the app cannot send data anywhere.
@@ -64,3 +89,6 @@ A working bridal makeup artist's feedback added:
 - a 25% advance with "advance received"
 - complimentary inclusions shown on the bill
 - travel and food charged separately
+
+## Credits
+Designed and built by **RivenDevs, Johnbosco J**. Released under the MIT License (see `LICENSE`).

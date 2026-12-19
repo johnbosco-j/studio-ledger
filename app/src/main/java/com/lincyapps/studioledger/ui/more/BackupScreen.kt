@@ -31,7 +31,6 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -42,10 +41,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import com.lincyapps.studioledger.backup.BackupManager
@@ -54,10 +51,25 @@ import com.lincyapps.studioledger.ui.LocalRepo
 import com.lincyapps.studioledger.ui.components.BackTopBar
 import com.lincyapps.studioledger.ui.components.ChoiceChips
 import com.lincyapps.studioledger.ui.components.ConfirmDialog
-import com.lincyapps.studioledger.ui.components.SectionCard
-import com.lincyapps.studioledger.ui.theme.Info
-import com.lincyapps.studioledger.ui.theme.Success
-import com.lincyapps.studioledger.ui.theme.Warning
+import com.lincyapps.studioledger.ui.components.AccentTile
+import com.lincyapps.studioledger.ui.components.HeroCard
+import com.lincyapps.studioledger.ui.components.SuccessBurst
+import com.lincyapps.studioledger.ui.components.staggerIn
+import com.lincyapps.studioledger.ui.theme.Accent
+import com.lincyapps.studioledger.ui.theme.Accents
+import com.lincyapps.studioledger.ui.theme.Gradients
+import com.lincyapps.studioledger.ui.theme.Studio
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.material.icons.outlined.ShoppingBag
+import androidx.compose.material3.ButtonDefaults
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -86,6 +98,7 @@ fun BackupScreen(nav: NavHostController) {
     var busy by remember { mutableStateOf<String?>(null) }
     var pendingRestore by remember { mutableStateOf<Uri?>(null) }
     var range by rememberSaveable { mutableStateOf(CsvRange.ALL) }
+    var celebrate by remember { mutableStateOf(false) }
 
     fun run(label: String, block: suspend () -> String) {
         if (busy != null) return
@@ -107,7 +120,9 @@ fun BackupScreen(nav: NavHostController) {
     val createBackup = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
         if (uri != null) run("Saving backup…") {
             val r = withContext(Dispatchers.IO) { BackupManager.writeBackup(context, repo, uri) }
-            "Backup saved · ${r.clients} clients, ${r.bills} bills, ${r.bookings} bookings"
+            repo.markBackedUp()
+            celebrate = true
+            "Backup saved: ${plural(r.clients, "client")}, ${plural(r.bills, "bill")}, ${plural(r.photos, "photo")}"
         }
     }
     val openRestore = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -127,84 +142,87 @@ fun BackupScreen(nav: NavHostController) {
             "Exported $n payment${if (n == 1) "" else "s"}"
         }
     }
+    val createExpensesCsv = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        if (uri != null) run("Exporting expenses…") {
+            val snapshot = repo.data.value
+            val n = withContext(Dispatchers.IO) { BackupManager.writeExpensesCsv(context, snapshot, uri, range.toRange()) }
+            "Exported ${plural(n, "expense")}"
+        }
+    }
 
-    Scaffold(topBar = { BackTopBar("Backup & export", onBack = { nav.popBackStack() }) }) { pad ->
-        Column(Modifier.fillMaxSize().padding(pad)) {
+    Box(Modifier.fillMaxSize()) {
+    Scaffold(containerColor = MaterialTheme.colorScheme.background, topBar = { BackTopBar("Backup & export", onBack = { nav.popBackStack() }) }) { pad ->
+        Column(Modifier.fillMaxSize().padding(pad), horizontalAlignment = Alignment.CenterHorizontally) {
             AnimatedVisibility(busy != null) {
                 Column(Modifier.fillMaxWidth()) {
                     LinearProgressIndicator(Modifier.fillMaxWidth())
-                    Text(busy.orEmpty(), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+                    Text(busy.orEmpty(), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = Studio.space.gutter, vertical = Studio.space.xxs))
                 }
             }
             Column(
-                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 32.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                Modifier.widthIn(max = Studio.space.maxContent).fillMaxSize().verticalScroll(rememberScrollState())
+                    .padding(horizontal = Studio.space.gutter).padding(top = Studio.space.xs, bottom = Studio.space.xxl),
             ) {
-                Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f), modifier = Modifier.fillMaxWidth()) {
-                    Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        IconTile(Icons.Outlined.Lock, MaterialTheme.colorScheme.primary)
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text("Your data lives only on this phone", style = MaterialTheme.typography.titleSmall)
-                            Text(
-                                "${data.clients.size} clients · ${data.bills.size} bills · ${data.bookings.size} bookings · ${data.services.size} services",
-                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
+                BackupHero(
+                    lastBackupAt = data.settings.lastBackupAt,
+                    summary = "${plural(data.clients.size, "client")} · ${plural(data.bills.size, "bill")} · ${plural(data.bookings.size, "booking")} · ${plural(data.photos.size, "photo")}",
+                    enabled = busy == null,
+                    modifier = Modifier.staggerIn(0, "hero"),
+                ) { createBackup.launch(BackupManager.backupFileName()) }
+
+                Row(Modifier.padding(top = Studio.space.md, start = Studio.space.xxs, end = Studio.space.xxs), verticalAlignment = Alignment.Top) {
+                    Icon(Icons.Outlined.Lock, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(Studio.size.iconSmall))
+                    Spacer(Modifier.width(Studio.space.xs))
+                    Text(
+                        "Your data lives only on this phone. Uninstalling the app deletes it, so keep the backup file on Google Drive or send it to yourself.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+
+                SectionTitle("Restore")
+                WhiteCard(Modifier.staggerIn(1, "restore")) {
+                    Column(Modifier.padding(Studio.space.md)) {
+                        ActionHeader(Icons.Outlined.Restore, Accents.haldi, "Load a backup file", "Replaces everything in the app with the backup, including logo, signature and look photos.")
+                        Spacer(Modifier.height(Studio.space.sm))
+                        OutlinedButton(
+                            onClick = { openRestore.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/json", "application/octet-stream")) },
+                            enabled = busy == null, modifier = Modifier.fillMaxWidth().heightIn(min = Studio.space.touch),
+                        ) { Text("Choose backup file") }
                     }
                 }
 
-                SectionCard {
-                    ActionHeader(Icons.Outlined.Backup, Success, "Back up", "Save everything — clients, bills, bookings, settings, logo and signature — to one .zip file. Keep it on Google Drive or send it to yourself.")
-                    Spacer(Modifier.height(12.dp))
-                    Button(onClick = { createBackup.launch(BackupManager.backupFileName()) }, enabled = busy == null, modifier = Modifier.fillMaxWidth().height(48.dp)) {
-                        Text("Create backup file")
-                    }
-                }
-
-                SectionCard {
-                    ActionHeader(Icons.Outlined.Restore, Warning, "Restore", "Load a Studio Ledger backup file. This replaces all data currently in the app.")
-                    Spacer(Modifier.height(12.dp))
-                    OutlinedButton(
-                        onClick = { openRestore.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/json", "application/octet-stream")) },
-                        enabled = busy == null, modifier = Modifier.fillMaxWidth().height(48.dp),
-                    ) { Text("Choose backup file") }
-                }
-
-                SectionCard {
-                    ActionHeader(Icons.Outlined.TableChart, Info, "Export to spreadsheet", "CSV files open in Excel or Google Sheets — handy for your accountant. Amounts are in rupees.")
-                    Spacer(Modifier.height(12.dp))
-                    ChoiceChips(CsvRange.entries.toList(), range, { it.label }, { range = it })
-                    Spacer(Modifier.height(12.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        FilledTonalButton(onClick = { createBillsCsv.launch(BackupManager.csvFileName("bills")) }, enabled = busy == null, modifier = Modifier.weight(1f).height(48.dp)) {
-                            Icon(Icons.AutoMirrored.Outlined.ReceiptLong, null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Bills")
-                        }
-                        FilledTonalButton(onClick = { createPaymentsCsv.launch(BackupManager.csvFileName("payments")) }, enabled = busy == null, modifier = Modifier.weight(1f).height(48.dp)) {
-                            Icon(Icons.Outlined.Payments, null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Payments")
+                SectionTitle("Export to spreadsheet")
+                WhiteCard(Modifier.staggerIn(2, "csv")) {
+                    Column(Modifier.padding(Studio.space.md)) {
+                        ActionHeader(Icons.Outlined.TableChart, Accents.peacock, "CSV files", "Open in Excel or Google Sheets. Handy for your accountant. Amounts are in rupees.")
+                        Spacer(Modifier.height(Studio.space.sm))
+                        FieldLabel("Period")
+                        ChoiceChips(CsvRange.entries.toList(), range, { it.label }, { range = it })
+                        Spacer(Modifier.height(Studio.space.sm))
+                        Column(verticalArrangement = Arrangement.spacedBy(Studio.space.xs)) {
+                            CsvButton(Icons.AutoMirrored.Outlined.ReceiptLong, "Export bills", busy == null) { createBillsCsv.launch(BackupManager.csvFileName("bills")) }
+                            CsvButton(Icons.Outlined.Payments, "Export payments", busy == null) { createPaymentsCsv.launch(BackupManager.csvFileName("payments")) }
+                            CsvButton(Icons.Outlined.ShoppingBag, "Export expenses CSV", busy == null) { createExpensesCsv.launch(BackupManager.csvFileName("expenses")) }
                         }
                     }
                 }
-
-                Text(
-                    "Tip: make a backup before changing phones or clearing app data — uninstalling the app deletes everything stored in it.",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp),
-                )
             }
         }
+    }
+    SuccessBurst("Backup saved", visible = celebrate) { celebrate = false }
     }
 
     pendingRestore?.let { uri ->
         ConfirmDialog(
             title = "Restore this backup?",
-            text = "This replaces all current data — clients, bills, bookings, enquiries, services and settings. Consider backing up first. This can't be undone.",
+            text = "This replaces all current data: clients, bills, bookings, expenses, photos and settings. Make a backup first if you're not sure. This can't be undone.",
             confirm = "Replace & restore", destructive = true,
             onDismiss = { pendingRestore = null },
             onConfirm = {
                 run("Restoring…") {
                     val restored = withContext(Dispatchers.IO) { BackupManager.restore(context, repo, uri) }
                     runCatching { Reminders.rescheduleAll(context, restored) }
-                    "Restored · ${restored.clients.size} clients, ${restored.bills.size} bills, ${restored.bookings.size} bookings"
+                    "Restored ${plural(restored.clients.size, "client")}, ${plural(restored.bills.size, "bill")}, ${plural(restored.photos.size, "photo")}"
                 }
             },
         )
@@ -212,14 +230,59 @@ fun BackupScreen(nav: NavHostController) {
 }
 
 @Composable
-private fun ActionHeader(icon: ImageVector, tint: Color, title: String, body: String) {
+private fun ActionHeader(icon: ImageVector, accent: Accent, title: String, body: String) {
     Row(verticalAlignment = Alignment.Top) {
-        IconTile(icon, tint)
-        Spacer(Modifier.width(14.dp))
+        AccentTile(icon, accent)
+        Spacer(Modifier.width(Studio.space.sm))
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleMedium)
-            Spacer(Modifier.height(2.dp))
             Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun CsvButton(icon: ImageVector, label: String, enabled: Boolean, onClick: () -> Unit) {
+    FilledTonalButton(onClick = onClick, enabled = enabled, modifier = Modifier.fillMaxWidth().heightIn(min = Studio.space.touch)) {
+        Icon(icon, null, modifier = Modifier.size(Studio.size.iconSmall))
+        Spacer(Modifier.width(Studio.space.xs))
+        Text(label)
+    }
+}
+
+private val backupWhen = DateTimeFormatter.ofPattern("d MMM yyyy, h:mm a", Locale.ENGLISH)
+
+/** Hero: how long since the last backup, with the main action on the card. */
+@Composable
+private fun BackupHero(lastBackupAt: Long, summary: String, enabled: Boolean, modifier: Modifier = Modifier, onBackup: () -> Unit) {
+    val never = lastBackupAt <= 0L
+    HeroCard(modifier) {
+        Column(Modifier.padding(Studio.space.xl)) {
+            Text("Last backup", style = MaterialTheme.typography.titleMedium, color = Gradients.onHeroSoft)
+            Spacer(Modifier.height(Studio.space.xxs))
+            BasicText(
+                backupAgo(lastBackupAt),
+                style = Studio.type.figureHero.copy(color = Gradients.onHero),
+                maxLines = 1,
+                autoSize = TextAutoSize.StepBased(minFontSize = Studio.type.figureM.fontSize, maxFontSize = Studio.type.figureHero.fontSize),
+            )
+            Text(
+                if (never) "Save a copy so a lost or broken phone doesn't lose your bills."
+                else Instant.ofEpochMilli(lastBackupAt).atZone(ZoneId.systemDefault()).format(backupWhen),
+                style = MaterialTheme.typography.bodyMedium, color = Gradients.onHeroSoft,
+            )
+            Spacer(Modifier.height(Studio.space.md))
+            Text(summary, style = MaterialTheme.typography.bodySmall, color = Gradients.onHeroSoft)
+            Spacer(Modifier.height(Studio.space.lg))
+            Button(
+                onClick = onBackup, enabled = enabled,
+                colors = ButtonDefaults.buttonColors(containerColor = Gradients.onHero, contentColor = Gradients.heroMid),
+                modifier = Modifier.fillMaxWidth().heightIn(min = Studio.space.touch),
+            ) {
+                Icon(Icons.Outlined.Backup, null, modifier = Modifier.size(Studio.size.iconSmall))
+                Spacer(Modifier.width(Studio.space.xs))
+                Text("Back up now")
+            }
         }
     }
 }

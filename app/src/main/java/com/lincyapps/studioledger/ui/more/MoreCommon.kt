@@ -1,5 +1,6 @@
 package com.lincyapps.studioledger.ui.more
 
+import com.lincyapps.studioledger.ui.theme.Studio
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -105,24 +106,6 @@ internal fun rupees2(paise: Long): String {
     return (if (neg) "-" else "") + (a / 100).toString() + "." + (a % 100).toString().padStart(2, '0')
 }
 
-/** Small tinted rounded icon tile used in list rows. */
-@Composable
-internal fun IconTile(icon: ImageVector, tint: Color = MaterialTheme.colorScheme.primary, size: Int = 40) {
-    Box(
-        Modifier.size(size.dp).clip(RoundedCornerShape(12.dp)).background(tint.copy(alpha = 0.12f)),
-        contentAlignment = Alignment.Center,
-    ) { Icon(icon, null, tint = tint, modifier = Modifier.size((size * 0.55f).dp)) }
-}
-
-/** Uppercase small group label. */
-@Composable
-internal fun GroupLabel(text: String, modifier: Modifier = Modifier) {
-    Text(
-        text.uppercase(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary,
-        modifier = modifier.padding(start = 4.dp, top = 8.dp, bottom = 8.dp),
-    )
-}
-
 /** A label + supporting text block used in settings rows. */
 @Composable
 internal fun RowTexts(title: String, subtitle: String?, modifier: Modifier = Modifier) {
@@ -131,12 +114,3 @@ internal fun RowTexts(title: String, subtitle: String?, modifier: Modifier = Mod
         if (!subtitle.isNullOrBlank()) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
-
-/** Horizontal row with spacing; small convenience. */
-@Composable
-internal fun HRow(modifier: Modifier = Modifier, gap: Int = 12, content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
-    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap.dp), verticalAlignment = Alignment.CenterVertically, content = content)
-}
-
-@Composable
-internal fun HSpace(w: Int) = Spacer(Modifier.width(w.dp))

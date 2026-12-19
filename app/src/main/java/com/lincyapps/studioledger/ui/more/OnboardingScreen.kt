@@ -1,5 +1,7 @@
 package com.lincyapps.studioledger.ui.more
 
+import androidx.compose.foundation.layout.heightIn
+import com.lincyapps.studioledger.ui.theme.Studio
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -10,7 +12,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -44,7 +45,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -58,20 +58,29 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import com.lincyapps.studioledger.ui.LocalRepo
 import com.lincyapps.studioledger.ui.Routes
 import com.lincyapps.studioledger.ui.components.Field
-import com.lincyapps.studioledger.ui.theme.Gold
-import com.lincyapps.studioledger.ui.theme.RoseDeep
+import com.lincyapps.studioledger.ui.components.AccentTile
+import com.lincyapps.studioledger.ui.components.HeroCard
+import com.lincyapps.studioledger.ui.components.SpotIllustration
+import com.lincyapps.studioledger.ui.components.pressable
+import com.lincyapps.studioledger.ui.components.staggerIn
+import com.lincyapps.studioledger.ui.theme.Accent
+import com.lincyapps.studioledger.ui.theme.Accents
+import com.lincyapps.studioledger.ui.theme.Gradients
+import com.lincyapps.studioledger.ui.theme.bg
+import com.lincyapps.studioledger.ui.theme.fg
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import kotlinx.coroutines.launch
 
 @Composable
@@ -123,97 +132,123 @@ fun OnboardingScreen(nav: NavHostController) {
             },
             label = "onboarding",
         ) { s ->
-            if (s == 0) {
-                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 28.dp, vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        TextButton(onClick = { finish(saveForm = false) }) { Text("Skip") }
-                    }
-                    Spacer(Modifier.height(32.dp))
-                    Box(
-                        Modifier.size(132.dp).clip(CircleShape).background(Brush.linearGradient(listOf(MaterialTheme.colorScheme.primary, RoseDeep, Gold))),
-                        contentAlignment = Alignment.Center,
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                if (s == 0) {
+                    Column(
+                        Modifier.widthIn(max = Studio.space.maxContent).fillMaxSize().verticalScroll(rememberScrollState())
+                            .padding(horizontal = Studio.space.gutter, vertical = Studio.space.md),
                     ) {
-                        Box(Modifier.size(100.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
-                            Icon(Icons.Outlined.AutoAwesome, null, tint = Color.White, modifier = Modifier.size(54.dp))
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                            TextButton(onClick = { finish(saveForm = false) }) { Text("Skip") }
                         }
+                        HeroCard(Modifier.staggerIn(0, "welcome-hero")) {
+                            Column(Modifier.fillMaxWidth().padding(Studio.space.xl), horizontalAlignment = Alignment.CenterHorizontally) {
+                                SpotIllustration(Icons.Outlined.AutoAwesome, Accents.haldi)
+                                Spacer(Modifier.height(Studio.space.md))
+                                Text("Studio Ledger", style = MaterialTheme.typography.displaySmall, color = Gradients.onHero, textAlign = TextAlign.Center,
+                                    modifier = Modifier.semantics { heading() })
+                                Spacer(Modifier.height(Studio.space.xs))
+                                Text(
+                                    "Bills, bookings and clients for makeup artists. Free forever, works offline.",
+                                    style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center, color = Gradients.onHeroSoft,
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(Studio.space.lg))
+                        WhiteCard(Modifier.staggerIn(1, "features")) {
+                            Column(Modifier.padding(vertical = Studio.space.xs)) {
+                                Feature(Icons.AutoMirrored.Outlined.ReceiptLong, Accents.sindoor, "Bills in a minute", "Clean A4 PDFs, GST-ready, sent on WhatsApp")
+                                Feature(Icons.Outlined.EventAvailable, Accents.peacock, "Bookings and reminders", "Every event, trial and advance in one calendar")
+                                Feature(Icons.Outlined.CloudOff, Accents.mehendi, "Private by design", "No sign-up, no internet. Your data stays on your phone.")
+                            }
+                        }
+                        Spacer(Modifier.height(Studio.space.xl))
+                        Button(onClick = { step = 1 }, modifier = Modifier.fillMaxWidth().heightIn(min = Studio.space.touch).staggerIn(2, "cta")) {
+                            Text("Set up my studio", style = MaterialTheme.typography.titleSmall)
+                        }
+                        Spacer(Modifier.height(Studio.space.xs))
+                        Text(
+                            "Takes less than a minute", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(),
+                        )
                     }
-                    Spacer(Modifier.height(32.dp))
-                    Text("Studio Ledger", style = MaterialTheme.typography.displaySmall, color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center)
-                    Spacer(Modifier.height(12.dp))
-                    Text(
-                        "Bills, bookings & clients — all in one place. Free forever, works offline.",
-                        style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Spacer(Modifier.height(32.dp))
-                    Feature(Icons.AutoMirrored.Outlined.ReceiptLong, "Itemised invoices & quotations", "Beautiful one-page A4 PDFs, GST-ready, shared on WhatsApp")
-                    Feature(Icons.Outlined.EventAvailable, "Bookings & reminders", "Every event, trial and advance in one calendar")
-                    Feature(Icons.Outlined.CloudOff, "Private by design", "No sign-up, no internet needed — data stays on your phone")
-                    Spacer(Modifier.height(32.dp))
-                    Button(onClick = { step = 1 }, modifier = Modifier.fillMaxWidth().height(54.dp)) { Text("Let's set up", style = MaterialTheme.typography.titleSmall) }
-                    Spacer(Modifier.height(8.dp))
-                    Text("Takes less than a minute", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            } else {
-                Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 16.dp)) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(onClick = { step = 0 }) { Text("Back") }
-                        Spacer(Modifier.weight(1f))
-                        StepDots(1)
-                        Spacer(Modifier.weight(1f))
-                        TextButton(onClick = { finish(saveForm = false) }) { Text("Skip") }
-                    }
-                    Spacer(Modifier.height(20.dp))
-                    Text("Tell us about your studio", style = MaterialTheme.typography.headlineSmall)
-                    Spacer(Modifier.height(6.dp))
-                    Text("This appears on your bills. You can change it any time in More → Business profile.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(Modifier.height(24.dp))
-
-                    val bmp = rememberFileBitmap(logoPath, logoStamp)
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Surface(
-                            onClick = { pickLogo.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-                            shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), modifier = Modifier.size(88.dp),
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                when {
-                                    busy -> CircularProgressIndicator(Modifier.size(26.dp), strokeWidth = 3.dp)
-                                    bmp != null -> Image(bmp, "Logo", contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().background(Color.White).padding(6.dp))
-                                    else -> Icon(Icons.Outlined.AddPhotoAlternate, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(32.dp))
+                } else {
+                    Column(
+                        Modifier.widthIn(max = Studio.space.maxContent).fillMaxSize().imePadding().verticalScroll(rememberScrollState())
+                            .padding(horizontal = Studio.space.gutter, vertical = Studio.space.md),
+                    ) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            TextButton(onClick = { step = 0 }) { Text("Back") }
+                            Spacer(Modifier.weight(1f))
+                            StepDots(1)
+                            Spacer(Modifier.weight(1f))
+                            TextButton(onClick = { finish(saveForm = false) }) { Text("Skip") }
+                        }
+                        Spacer(Modifier.height(Studio.space.xs))
+                        HeroCard(Modifier.staggerIn(0, "studio-hero")) {
+                            Row(Modifier.fillMaxWidth().padding(Studio.space.lg), verticalAlignment = Alignment.CenterVertically) {
+                                SpotIllustration(Icons.Outlined.Storefront, Accents.sindoor, size = Studio.size.chart * 0.6f)
+                                Spacer(Modifier.width(Studio.space.md))
+                                Column(Modifier.weight(1f)) {
+                                    Text("Tell us about your studio", style = MaterialTheme.typography.headlineSmall, color = Gradients.onHero,
+                                        modifier = Modifier.semantics { heading() })
+                                    Spacer(Modifier.height(Studio.space.xxs))
+                                    Text("This prints on your bills. Change it any time in More.", style = MaterialTheme.typography.bodyMedium, color = Gradients.onHeroSoft)
                                 }
                             }
                         }
-                        Spacer(Modifier.width(16.dp))
-                        Column {
-                            Text("Logo", style = MaterialTheme.typography.titleSmall)
-                            Text(if (bmp != null) "Tap to change" else "Optional — tap to add", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                    Spacer(Modifier.height(20.dp))
-                    Field(name, { name = it; nameErr = null }, "Business name *", leading = Icons.Outlined.Storefront, error = nameErr, placeholder = "e.g. Glow Studio by Priya")
-                    Spacer(Modifier.height(12.dp))
-                    Field(owner, { owner = it }, "Your name", leading = Icons.Outlined.Person)
-                    Spacer(Modifier.height(12.dp))
-                    Field(
-                        phone, { phone = it.filter { c -> c.isDigit() || c == '+' || c == ' ' }.take(16); phoneErr = null },
-                        "Phone", keyboard = KeyboardType.Phone, leading = Icons.Outlined.Phone, error = phoneErr,
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    Field(city, { city = it }, "City", leading = Icons.Outlined.LocationCity)
-                    Spacer(Modifier.height(28.dp))
-                    Button(
-                        onClick = {
-                            nameErr = if (name.isBlank()) "Add your business name — or tap Skip" else null
-                            phoneErr = if (phone.isNotBlank() && phone.count { it.isDigit() } < 10) "Enter a 10-digit mobile number" else null
-                            if (nameErr == null && phoneErr == null) {
-                                finish(saveForm = true)
-                                context.toast("Welcome, ${owner.trim().split(" ").firstOrNull().orEmpty().ifBlank { name.trim() }}!")
+                        Spacer(Modifier.height(Studio.space.lg))
+
+                        val bmp = rememberFileBitmap(logoPath, logoStamp)
+                        WhiteCard(Modifier.staggerIn(1, "form")) {
+                            Column(Modifier.padding(Studio.space.md), verticalArrangement = CardGap) {
+                                Row(
+                                    Modifier.fillMaxWidth().clip(RoundedCornerShape(Studio.radius.card))
+                                        .pressable(onClickLabel = if (bmp != null) "Change logo" else "Add logo") {
+                                            pickLogo.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                        },
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Box(
+                                        Modifier.size(Studio.size.rowMin).clip(RoundedCornerShape(Studio.radius.card)).background(Accents.sindoor.bg()),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        when {
+                                            busy -> CircularProgressIndicator(Modifier.size(Studio.size.icon))
+                                            bmp != null -> Image(bmp, "Your logo", contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().background(Gradients.onHero).padding(Studio.space.xxs))
+                                            else -> Icon(Icons.Outlined.AddPhotoAlternate, null, tint = Accents.sindoor.fg(), modifier = Modifier.size(Studio.size.icon))
+                                        }
+                                    }
+                                    Spacer(Modifier.width(Studio.space.md))
+                                    Column(Modifier.weight(1f)) {
+                                        Text("Logo", style = MaterialTheme.typography.titleMedium)
+                                        Text(if (bmp != null) "Tap to change" else "Optional. Tap to add.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                                Field(name, { name = it; nameErr = null }, "Business name *", leading = Icons.Outlined.Storefront, error = nameErr, placeholder = "e.g. Glow Studio by Priya")
+                                Field(owner, { owner = it }, "Your name", leading = Icons.Outlined.Person)
+                                Field(
+                                    phone, { phone = it.filter { c -> c.isDigit() || c == '+' || c == ' ' }.take(16); phoneErr = null },
+                                    "Phone", keyboard = KeyboardType.Phone, leading = Icons.Outlined.Phone, error = phoneErr,
+                                )
+                                Field(city, { city = it }, "City", leading = Icons.Outlined.LocationCity)
                             }
-                        },
-                        enabled = !busy,
-                        modifier = Modifier.fillMaxWidth().height(54.dp),
-                    ) { Text("Get started", style = MaterialTheme.typography.titleSmall) }
-                    Spacer(Modifier.height(24.dp))
+                        }
+                        Spacer(Modifier.height(Studio.space.xl))
+                        Button(
+                            onClick = {
+                                nameErr = if (name.isBlank()) "Add your business name, or tap Skip" else null
+                                phoneErr = if (phone.isNotBlank() && phone.count { it.isDigit() } < 10) "Enter a 10-digit mobile number" else null
+                                if (nameErr == null && phoneErr == null) {
+                                    finish(saveForm = true)
+                                    context.toast("Welcome, ${owner.trim().split(" ").firstOrNull().orEmpty().ifBlank { name.trim() }}!")
+                                }
+                            },
+                            enabled = !busy,
+                            modifier = Modifier.fillMaxWidth().heightIn(min = Studio.space.touch),
+                        ) { Text("Get started", style = MaterialTheme.typography.titleSmall) }
+                        Spacer(Modifier.height(Studio.space.xl))
+                    }
                 }
             }
         }
@@ -221,12 +256,12 @@ fun OnboardingScreen(nav: NavHostController) {
 }
 
 @Composable
-private fun Feature(icon: ImageVector, title: String, body: String) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconTile(icon, MaterialTheme.colorScheme.primary, size = 44)
-        Spacer(Modifier.width(14.dp))
+private fun Feature(icon: ImageVector, accent: Accent, title: String, body: String) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = Studio.space.md, vertical = Studio.space.sm), verticalAlignment = Alignment.CenterVertically) {
+        AccentTile(icon, accent)
+        Spacer(Modifier.width(Studio.space.sm))
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleSmall)
+            Text(title, style = MaterialTheme.typography.titleMedium)
             Text(body, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
@@ -234,10 +269,13 @@ private fun Feature(icon: ImageVector, title: String, body: String) {
 
 @Composable
 private fun StepDots(current: Int) {
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(Studio.space.xxs),
+        modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = "Step ${current + 1} of 2" },
+    ) {
         repeat(2) { i ->
             Box(
-                Modifier.height(8.dp).width(if (i == current) 22.dp else 8.dp).clip(CircleShape)
+                Modifier.height(Studio.space.xs).width(if (i == current) Studio.space.lg else Studio.space.xs).clip(CircleShape)
                     .background(if (i == current) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
             )
         }

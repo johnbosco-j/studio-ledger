@@ -8,7 +8,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,31 +15,31 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.Backup
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Favorite
-import androidx.compose.material.icons.outlined.Inventory2
+import androidx.compose.material.icons.outlined.Gavel
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.PersonSearch
+import androidx.compose.material.icons.outlined.Savings
+import androidx.compose.material.icons.outlined.Spa
 import androidx.compose.material.icons.outlined.Storefront
-import androidx.compose.material3.Badge
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -49,28 +48,34 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import com.lincyapps.studioledger.data.EnquiryStatus
+import com.lincyapps.studioledger.domain.Dates
+import com.lincyapps.studioledger.domain.Money
 import com.lincyapps.studioledger.notify.Reminders
 import com.lincyapps.studioledger.ui.LocalRepo
 import com.lincyapps.studioledger.ui.Routes
+import com.lincyapps.studioledger.ui.components.AccentTile
+import com.lincyapps.studioledger.ui.components.ChoiceChips
+import com.lincyapps.studioledger.ui.components.HeroCard
 import com.lincyapps.studioledger.ui.components.TabTopBar
+import com.lincyapps.studioledger.ui.components.staggerIn
 import com.lincyapps.studioledger.ui.go
-import com.lincyapps.studioledger.ui.theme.Gold
-import com.lincyapps.studioledger.ui.theme.Info
-import com.lincyapps.studioledger.ui.theme.Success
-import com.lincyapps.studioledger.ui.theme.Warning
+import com.lincyapps.studioledger.ui.theme.Accents
+import com.lincyapps.studioledger.ui.theme.Gradients
+import com.lincyapps.studioledger.ui.theme.Studio
 import java.io.File
+import java.time.LocalDate
+import java.time.YearMonth
 
 private fun appVersion(context: Context): String = runCatching {
     val pm = context.packageManager
@@ -79,6 +84,8 @@ private fun appVersion(context: Context): String = runCatching {
     else @Suppress("DEPRECATION") pm.getPackageInfo(context.packageName, 0)
     info.versionName ?: "1.0"
 }.getOrDefault("1.0")
+
+private val BACKUP_REMINDER_OPTIONS = listOf(0, 7, 14, 30)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -91,10 +98,18 @@ fun MoreScreen(nav: NavHostController) {
     val s = data.settings
     val openEnquiries = data.enquiries.count { it.status == EnquiryStatus.NEW || it.status == EnquiryStatus.FOLLOW_UP || it.status == EnquiryStatus.QUOTED }
     val version = remember { appVersion(context) }
+    val addOns = data.services.count { it.isAddOn }
+    val monthSpent = remember(data.expenses) {
+        val ym = YearMonth.now()
+        data.expenses.filter { YearMonth.from(LocalDate.ofEpochDay(it.date)) == ym }.sumOf { it.amountPaise }
+    }
+    val hasData = data.bills.isNotEmpty() || data.bookings.isNotEmpty() || data.clients.isNotEmpty()
+    val daysSince = s.lastBackupAt.takeIf { it > 0 }?.let { (System.currentTimeMillis() - it) / 86_400_000L }
+    val backupDue = hasData && s.backupReminderDays > 0 && (daysSince == null || daysSince >= s.backupReminderDays)
 
     val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) context.toast("Reminders are on")
-        else context.toast("Notifications are blocked — allow them in system settings to get reminders", long = true)
+        else context.toast("Notifications are blocked. Allow them in system settings to get reminders.", long = true)
         Reminders.rescheduleAll(context, repo.data.value)
     }
 
@@ -112,72 +127,114 @@ fun MoreScreen(nav: NavHostController) {
 
     Scaffold(
         modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
+        containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = { TabTopBar("More", scroll) },
     ) { pad ->
-        LazyColumn(
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = pad.calculateTopPadding() + 4.dp, bottom = 96.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            item(key = "header") { ProfileHeader(p.name, p.tagline, p.city, p.logoPath) { nav.go(Routes.PROFILE) } }
-
-            item(key = "g-business") { GroupLabel("Business") }
-            item(key = "business") {
-                Group {
-                    NavRow(Icons.Outlined.Storefront, "Business profile", "Logo, contact, GST, UPI & bank", MaterialTheme.colorScheme.primary) { nav.go(Routes.PROFILE) }
-                    GroupDivider()
-                    NavRow(Icons.AutoMirrored.Outlined.ReceiptLong, "Bill & invoice settings", "Numbering, GST defaults, PDF options", Gold) { nav.go(Routes.BILL_SETTINGS) }
-                    GroupDivider()
-                    NavRow(Icons.Outlined.Inventory2, "Services & packages", "${data.services.size} services · ${data.packages.size} packages", Success) { nav.go(Routes.SERVICES) }
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+            LazyColumn(
+                Modifier.widthIn(max = Studio.space.maxContent).fillMaxWidth(),
+                contentPadding = PaddingValues(
+                    start = Studio.space.gutter, end = Studio.space.gutter,
+                    top = pad.calculateTopPadding() + Studio.space.xxs, bottom = Studio.space.listBottom,
+                ),
+            ) {
+                item(key = "hero") {
+                    ProfileHero(p.name, p.tagline, p.city, p.logoPath, Modifier.staggerIn(0, "hero")) { nav.go(Routes.PROFILE) }
                 }
-            }
 
-            item(key = "g-pipeline") { GroupLabel("Pipeline") }
-            item(key = "pipeline") {
-                Group {
-                    NavRow(Icons.Outlined.PersonSearch, "Enquiries", if (data.enquiries.isEmpty()) "Track leads and follow-ups" else "$openEnquiries open · ${data.enquiries.size} total", Info, badge = openEnquiries) { nav.go(Routes.ENQUIRIES) }
-                }
-            }
-
-            item(key = "g-data") { GroupLabel("Data") }
-            item(key = "data") {
-                Group {
-                    NavRow(Icons.Outlined.Backup, "Backup, restore & export", "Save a backup file or export CSV", Warning) { nav.go(Routes.BACKUP) }
-                }
-            }
-
-            item(key = "g-pref") { GroupLabel("Preferences") }
-            item(key = "pref") {
-                Group {
-                    Row(
-                        Modifier.fillMaxWidth().clickable { setReminders(!s.remindersEnabled) }.padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        IconTile(Icons.Outlined.NotificationsActive, MaterialTheme.colorScheme.primary)
-                        Spacer(Modifier.width(14.dp))
-                        RowTexts("Booking reminders", "A day before and on the day of each event", Modifier.weight(1f))
-                        Switch(checked = s.remindersEnabled, onCheckedChange = { setReminders(it) })
+                item(key = "g-business") { SectionTitle("Business") }
+                item(key = "business") {
+                    WhiteCard(Modifier.staggerIn(1, "business")) {
+                        NavTile(Icons.Outlined.Storefront, Accents.sindoor, "Business profile", "Logo, contact, GST, UPI and bank") { nav.go(Routes.PROFILE) }
+                        TileDivider()
+                        NavTile(Icons.AutoMirrored.Outlined.ReceiptLong, Accents.haldi, "Bill settings", "Numbering, GST, default terms, PDF") { nav.go(Routes.BILL_SETTINGS) }
+                        TileDivider()
+                        NavTile(
+                            Icons.Outlined.Spa, Accents.plum, "Services & add-ons",
+                            "${plural(data.services.size - addOns, "service")} · ${plural(addOns, "add-on")} · ${plural(data.packages.size, "package")}",
+                        ) { nav.go(Routes.SERVICES) }
+                        TileDivider()
+                        NavTile(Icons.Outlined.Gavel, Accents.peacock, "Terms & policies", "${plural(data.policies.size, "policy", "policies")} for quotes and invoices") { nav.go(Routes.POLICIES) }
+                        TileDivider()
+                        NavTile(Icons.AutoMirrored.Outlined.Chat, Accents.mehendi, "WhatsApp messages", "${plural(data.templates.size, "ready message")} with name and date filled in") { nav.go(Routes.TEMPLATES) }
                     }
                 }
-            }
 
-            item(key = "g-about") { GroupLabel("About") }
-            item(key = "about") {
-                Group {
-                    Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Box(
-                            Modifier.size(56.dp).clip(CircleShape).background(Brush.linearGradient(listOf(MaterialTheme.colorScheme.primary, Gold))),
-                            contentAlignment = Alignment.Center,
-                        ) { Icon(Icons.Outlined.Favorite, null, tint = Color.White, modifier = Modifier.size(26.dp)) }
-                        Spacer(Modifier.height(10.dp))
-                        Text("Studio Ledger", style = MaterialTheme.typography.titleMedium)
-                        Text("Version $version", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            "Free forever · Works offline · Your data stays on your phone",
-                            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                        )
+                item(key = "g-money") { SectionTitle("Money") }
+                item(key = "money") {
+                    WhiteCard(Modifier.staggerIn(2, "money")) {
+                        NavTile(
+                            Icons.Outlined.Savings, Accents.clay, "Expenses & profit",
+                            if (monthSpent > 0) "Spent ${Money.format(monthSpent)} this month" else "Track spending to see real profit",
+                        ) { nav.go(Routes.EXPENSES) }
+                    }
+                }
+
+                item(key = "g-pipeline") { SectionTitle("Pipeline") }
+                item(key = "pipeline") {
+                    WhiteCard(Modifier.staggerIn(3, "pipeline")) {
+                        NavTile(
+                            Icons.Outlined.PersonSearch, Accents.haldi, "Enquiries",
+                            if (data.enquiries.isEmpty()) "Track leads and follow-ups" else "$openEnquiries open · ${data.enquiries.size} total",
+                            badge = openEnquiries.takeIf { it > 0 }?.toString(),
+                        ) { nav.go(Routes.ENQUIRIES) }
+                    }
+                }
+
+                item(key = "g-data") { SectionTitle("Data") }
+                item(key = "data") {
+                    WhiteCard(Modifier.staggerIn(4, "data")) {
+                        NavTile(
+                            Icons.Outlined.Backup, if (backupDue) Accents.sindoor else Accents.slate, "Backup & export",
+                            if (s.lastBackupAt > 0) "Last backup ${backupAgo(s.lastBackupAt).lowercase()}" else "Never backed up. Your data is only on this phone.",
+                            badge = if (backupDue) "Due" else null,
+                        ) { nav.go(Routes.BACKUP) }
+                    }
+                }
+
+                item(key = "g-pref") { SectionTitle("Preferences") }
+                item(key = "pref") {
+                    WhiteCard(Modifier.staggerIn(5, "pref")) {
+                        SwitchTile(
+                            "Booking reminders", "A day before and on the day of each event", s.remindersEnabled,
+                            icon = Icons.Outlined.NotificationsActive, accent = Accents.sindoor,
+                        ) { setReminders(it) }
+                        TileDivider()
+                        Column(Modifier.padding(Studio.space.md)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                AccentTile(Icons.Outlined.Backup, Accents.slate)
+                                Spacer(Modifier.width(Studio.space.sm))
+                                Column(Modifier.weight(1f)) {
+                                    Text("Remind me to back up", style = MaterialTheme.typography.titleMedium)
+                                    Text("Shows a nudge on Home when a backup is due", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                            Spacer(Modifier.height(Studio.space.xs))
+                            ChoiceChips(
+                                BACKUP_REMINDER_OPTIONS, s.backupReminderDays.takeIf { it in BACKUP_REMINDER_OPTIONS } ?: 7,
+                                { if (it == 0) "Off" else "Every $it days" },
+                                { repo.saveSettings(repo.data.value.settings.copy(backupReminderDays = it)) },
+                            )
+                        }
+                    }
+                }
+
+                item(key = "g-about") { SectionTitle("About") }
+                item(key = "about") {
+                    WhiteCard(Modifier.staggerIn(6, "about")) {
+                        Column(Modifier.fillMaxWidth().padding(Studio.space.lg), horizontalAlignment = Alignment.CenterHorizontally) {
+                            AccentTile(Icons.Outlined.Favorite, Accents.sindoor, size = Studio.space.touch)
+                            Spacer(Modifier.height(Studio.space.sm))
+                            Text("Studio Ledger", style = MaterialTheme.typography.headlineSmall)
+                            Text("Version $version", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Spacer(Modifier.height(Studio.space.xs))
+                            Text(
+                                "Free forever · Works offline · Private: no internet permission, no cloud backup",
+                                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
                     }
                 }
             }
@@ -185,55 +242,33 @@ fun MoreScreen(nav: NavHostController) {
     }
 }
 
+/** Hero: business identity on the wedding-night gradient. Opens the profile. */
 @Composable
-private fun ProfileHeader(name: String, tagline: String, city: String, logoPath: String?, onClick: () -> Unit) {
+private fun ProfileHero(name: String, tagline: String, city: String, logoPath: String?, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val stamp = logoPath?.let { File(it).lastModified() }
     val logo = rememberFileBitmap(logoPath, stamp)
-    Surface(onClick = onClick, shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f), modifier = Modifier.fillMaxWidth()) {
-        Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
+    val sub = listOf(tagline, city).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "Add your logo, contact and payment details" }
+    HeroCard(
+        modifier.semantics(mergeDescendants = true) { contentDescription = "${name.ifBlank { "Set up your business" }}. $sub. Open business profile." },
+        onClick = onClick, onClickLabel = "Open business profile",
+    ) {
+        Row(Modifier.padding(Studio.space.lg), verticalAlignment = Alignment.CenterVertically) {
             Box(
-                Modifier.size(60.dp).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceContainerLowest),
+                Modifier.size(Studio.size.rowMin).clip(RoundedCornerShape(Studio.radius.card)).background(Gradients.onHero),
                 contentAlignment = Alignment.Center,
             ) {
-                if (logo != null) Image(logo, "Logo", contentScale = ContentScale.Fit, modifier = Modifier.size(56.dp).padding(4.dp))
+                if (logo != null) Image(logo, null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(Studio.space.xxs))
                 else Text(
                     name.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.take(2).joinToString("") { it.first().uppercase() }.ifEmpty { "SL" },
-                    style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary,
+                    style = MaterialTheme.typography.headlineMedium, color = Gradients.heroMid,
                 )
             }
-            Spacer(Modifier.width(16.dp))
+            Spacer(Modifier.width(Studio.space.md))
             Column(Modifier.weight(1f)) {
-                Text(name.ifBlank { "Set up your business" }, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                val sub = listOf(tagline, city).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "Add your logo, contact and payment details" }
-                Text(sub, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(name.ifBlank { "Set up your business" }, style = MaterialTheme.typography.headlineMedium, color = Gradients.onHero, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(sub, style = MaterialTheme.typography.bodyMedium, color = Gradients.onHeroSoft, maxLines = 3, overflow = TextOverflow.Ellipsis)
             }
-            Icon(Icons.Outlined.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Icon(Icons.Outlined.ChevronRight, null, tint = Gradients.onHero)
         }
-    }
-}
-
-@Composable
-private fun Group(content: @Composable () -> Unit) {
-    Surface(
-        shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        modifier = Modifier.fillMaxWidth(),
-    ) { Column { content() } }
-}
-
-@Composable
-private fun GroupDivider() = HorizontalDivider(Modifier.padding(start = 70.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
-
-@Composable
-private fun NavRow(icon: ImageVector, title: String, subtitle: String?, tint: Color, badge: Int = 0, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconTile(icon, tint)
-        Spacer(Modifier.width(14.dp))
-        RowTexts(title, subtitle, Modifier.weight(1f))
-        if (badge > 0) {
-            Badge(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary) { Text(badge.toString()) }
-            Spacer(Modifier.width(8.dp))
-        }
-        Icon(Icons.Outlined.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

@@ -1,6 +1,6 @@
 package com.lincyapps.studioledger.ui.more
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -40,15 +40,23 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lincyapps.studioledger.data.BillSettings
 import com.lincyapps.studioledger.data.ResetMode
 import com.lincyapps.studioledger.ui.LocalRepo
 import com.lincyapps.studioledger.ui.components.BackTopBar
 import com.lincyapps.studioledger.ui.components.ChoiceChips
 import com.lincyapps.studioledger.ui.components.Field
-import com.lincyapps.studioledger.ui.components.SectionCard
+import com.lincyapps.studioledger.ui.components.AccentTile
+import com.lincyapps.studioledger.ui.components.TimeField
+import com.lincyapps.studioledger.ui.Routes
+import com.lincyapps.studioledger.ui.go
+import com.lincyapps.studioledger.ui.theme.Accents
+import com.lincyapps.studioledger.ui.theme.Studio
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material.icons.outlined.Tag
 import com.lincyapps.studioledger.ui.theme.MoneyStyle
-import com.lincyapps.studioledger.ui.theme.Warning
 import java.time.LocalDate
 
 private val GST_RATES = listOf(0, 500, 1200, 1800, 2800)
@@ -88,6 +96,11 @@ fun BillSettingsScreen(nav: NavHostController) {
     var words by rememberSaveable { mutableStateOf(init.showAmountInWords) }
     var signature by rememberSaveable { mutableStateOf(init.showSignature) }
     var showUpi by rememberSaveable { mutableStateOf(init.showUpi) }
+    var quotePolicy by rememberSaveable { mutableStateOf(init.defaultQuotePolicyId) }
+    var invoicePolicy by rememberSaveable { mutableStateOf(init.defaultInvoicePolicyId) }
+    var earlyBefore by rememberSaveable { mutableStateOf(init.earlyMorningBeforeMin) }
+    val live by repo.data.collectAsStateWithLifecycle()
+    val policies = live.policies
 
     fun numErr(t: String): String? = t.toIntOrNull().let { if (it == null || it < 1) "Must be 1 or more" else if (it > 9_999_999) "Too large" else null }
     fun lowerWarn(t: String, cur: Int): String? = t.toIntOrNull()?.let { if (it in 1 until cur) "Lower than $cur — numbers may repeat" else null }
@@ -103,6 +116,7 @@ fun BillSettingsScreen(nav: NavHostController) {
         padWidth = pad, resetMode = reset, gstEnabled = gstOn, gstRateBp = gstRate, gstInclusive = gstIncl, roundOffEnabled = roundOff,
         quoteValidityDays = validity.toIntOrNull()?.coerceIn(1, 365) ?: init.quoteValidityDays,
         showAmountInWords = words, showSignature = signature, showUpi = showUpi,
+        defaultQuotePolicyId = quotePolicy, defaultInvoicePolicyId = invoicePolicy, earlyMorningBeforeMin = earlyBefore,
     )
     val today = LocalDate.now()
 
@@ -111,8 +125,16 @@ fun BillSettingsScreen(nav: NavHostController) {
             context.toast(prefixErr ?: "Please fix the highlighted fields"); return
         }
         val latest = repo.data.value.settings
-        val s = draft.copy(
-            remindersEnabled = latest.remindersEnabled, onboarded = latest.onboarded,
+        val ids = repo.data.value.policies.map { it.id }.toSet()
+        // Start from the latest saved settings so values changed elsewhere (backup time, reminders) are kept.
+        val s = latest.copy(
+            invoicePrefix = draft.invoicePrefix, quotePrefix = draft.quotePrefix, receiptPrefix = draft.receiptPrefix,
+            nextInvoiceNo = draft.nextInvoiceNo, nextQuoteNo = draft.nextQuoteNo, nextReceiptNo = draft.nextReceiptNo,
+            padWidth = draft.padWidth, resetMode = draft.resetMode, gstEnabled = draft.gstEnabled, gstRateBp = draft.gstRateBp,
+            gstInclusive = draft.gstInclusive, roundOffEnabled = draft.roundOffEnabled, quoteValidityDays = draft.quoteValidityDays,
+            showAmountInWords = draft.showAmountInWords, showSignature = draft.showSignature, showUpi = draft.showUpi,
+            defaultQuotePolicyId = quotePolicy?.takeIf { it in ids }, defaultInvoicePolicyId = invoicePolicy?.takeIf { it in ids },
+            earlyMorningBeforeMin = earlyBefore,
             lastResetKey = if (reset != latest.resetMode) periodKeyFor(reset, today) else latest.lastResetKey,
         )
         repo.saveSettings(s)
@@ -122,93 +144,120 @@ fun BillSettingsScreen(nav: NavHostController) {
 
     Scaffold(
         topBar = {
-            BackTopBar("Bill & invoice settings", onBack = { nav.popBackStack() }, actions = { TextButton(onClick = { save() }) { Text("Save") } })
+            BackTopBar("Bill settings", onBack = { nav.popBackStack() }, actions = { TextButton(onClick = { save() }) { Text("Save") } })
         },
+        containerColor = MaterialTheme.colorScheme.background,
     ) { padding ->
         Column(
-            Modifier.fillMaxSize().padding(padding).imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            Modifier.fillMaxSize().padding(padding).imePadding().verticalScroll(rememberScrollState()).padding(horizontal = Studio.space.gutter).padding(top = Studio.space.xs, bottom = Studio.space.xxl),
         ) {
             // live preview
-            Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f), modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp)) {
-                    Text("Next numbers", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(Modifier.height(8.dp))
+            WhiteCard {
+                Column(Modifier.padding(Studio.space.md)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        AccentTile(Icons.Outlined.Tag, Accents.haldi)
+                        Spacer(Modifier.width(Studio.space.sm))
+                        Text("Next numbers", style = MaterialTheme.typography.headlineSmall)
+                    }
+                    Spacer(Modifier.height(Studio.space.xs))
                     PreviewLine("Invoice", repo.formatNumber(draft, draft.invoicePrefix, draft.nextInvoiceNo, today))
                     PreviewLine("Quotation", repo.formatNumber(draft, draft.quotePrefix, draft.nextQuoteNo, today))
                     PreviewLine("Receipt", repo.formatNumber(draft, draft.receiptPrefix, draft.nextReceiptNo, today))
                 }
             }
 
-            SectionCard(title = "Numbering") {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            TitledCard("Numbering") {
+                Row(horizontalArrangement = Arrangement.spacedBy(Studio.space.xs)) {
                     Field(invPrefix, { invPrefix = cleanPrefix(it) }, "Invoice prefix", Modifier.weight(1f))
                     Field(nextInv, { nextInv = it.filter(Char::isDigit).take(7) }, "Next no.", Modifier.weight(1f), keyboard = KeyboardType.Number, error = errInv ?: lowerWarn(nextInv, init.nextInvoiceNo))
                 }
-                Spacer(Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Spacer(Modifier.height(Studio.space.xs))
+                Row(horizontalArrangement = Arrangement.spacedBy(Studio.space.xs)) {
                     Field(qtPrefix, { qtPrefix = cleanPrefix(it) }, "Quotation prefix", Modifier.weight(1f))
                     Field(nextQt, { nextQt = it.filter(Char::isDigit).take(7) }, "Next no.", Modifier.weight(1f), keyboard = KeyboardType.Number, error = errQt ?: lowerWarn(nextQt, init.nextQuoteNo))
                 }
-                Spacer(Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Spacer(Modifier.height(Studio.space.xs))
+                Row(horizontalArrangement = Arrangement.spacedBy(Studio.space.xs)) {
                     Field(rcPrefix, { rcPrefix = cleanPrefix(it) }, "Receipt prefix", Modifier.weight(1f))
                     Field(nextRc, { nextRc = it.filter(Char::isDigit).take(7) }, "Next no.", Modifier.weight(1f), keyboard = KeyboardType.Number, error = errRc ?: lowerWarn(nextRc, init.nextReceiptNo))
                 }
                 if (prefixErr != null) Text(prefixErr, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(Studio.space.sm))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     RowTexts("Digits", "Pads numbers with zeros, e.g. ${"7".padStart(pad, '0')}", Modifier.weight(1f))
                     IconButton(onClick = { pad = (pad - 1).coerceAtLeast(3) }, enabled = pad > 3) { Icon(Icons.Outlined.Remove, "Fewer digits") }
-                    Text("$pad", style = MaterialTheme.typography.titleMedium.merge(MoneyStyle), modifier = Modifier.width(24.dp), textAlign = TextAlign.Center)
+                    Text("$pad", style = MaterialTheme.typography.titleMedium.merge(MoneyStyle), modifier = Modifier.width(Studio.space.xl), textAlign = TextAlign.Center)
                     IconButton(onClick = { pad = (pad + 1).coerceAtMost(6) }, enabled = pad < 6) { Icon(Icons.Outlined.Add, "More digits") }
                 }
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(Studio.space.xs))
                 Text("Restart numbering", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(Studio.space.xxs))
                 ChoiceChips(ResetMode.entries.toList(), reset, { it.label }, { reset = it })
                 if (reset == ResetMode.FINANCIAL_YEAR) {
-                    Spacer(Modifier.height(4.dp))
+                    Spacer(Modifier.height(Studio.space.xxs))
                     Text("Numbers restart at 1 every April and include the year, e.g. INV/25-26/0001.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
 
-            SectionCard(title = "GST defaults for new bills") {
+            TitledCard("GST defaults for new bills") {
                 SwitchRow("Charge GST", "Turn off if you are not GST registered", gstOn) { gstOn = it }
                 if (gstOn) {
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(Studio.space.xs))
                     Text("Rate", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(Modifier.height(6.dp))
+                    Spacer(Modifier.height(Studio.space.xxs))
                     ChoiceChips(GST_RATES, gstRate, { "${it / 100}%" }, { gstRate = it })
-                    Spacer(Modifier.height(4.dp))
+                    Spacer(Modifier.height(Studio.space.xxs))
                     SwitchRow("Prices include GST", "Tax is taken out of the price instead of added on top", gstIncl) { gstIncl = it }
                     if (repo.data.value.profile.gstin.isBlank()) {
-                        Spacer(Modifier.height(4.dp))
-                        Text("Add your GSTIN in Business profile so it prints on tax invoices.", style = MaterialTheme.typography.bodySmall, color = Warning)
+                        Spacer(Modifier.height(Studio.space.xxs))
+                        Text("Add your GSTIN in Business profile so it prints on tax invoices.", style = MaterialTheme.typography.bodySmall, color = Studio.colors.partial)
                     }
                 }
-                HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                HorizontalDivider(Modifier.padding(vertical = Studio.space.xs), color = MaterialTheme.colorScheme.outlineVariant)
                 SwitchRow("Round off totals", "Grand total to the nearest rupee", roundOff) { roundOff = it }
             }
 
-            SectionCard(title = "Quotations") {
+            TitledCard("Quotations") {
                 Field(validity, { validity = it.filter(Char::isDigit).take(3) }, "Valid for", keyboard = KeyboardType.Number, suffix = "days", error = validityErr)
             }
 
-            SectionCard(title = "PDF") {
+            TitledCard("Default terms", action = { TextButton(onClick = { nav.go(Routes.POLICIES) }) { Text("Edit policies") } }) {
+                if (policies.isEmpty()) {
+                    Text("No policies yet. Add one in Terms & policies to print it on new bills.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    val opts: List<String?> = listOf<String?>(null) + policies.map { it.id }
+                    fun label(id: String?) = if (id == null) "Profile terms" else policies.firstOrNull { it.id == id }?.title?.ifBlank { "Untitled" } ?: "Removed"
+                    FieldLabel("For new quotations")
+                    ChoiceChips(opts, quotePolicy?.takeIf { id -> policies.any { it.id == id } }, ::label, { quotePolicy = it })
+                    Spacer(Modifier.height(Studio.space.sm))
+                    FieldLabel("For new invoices")
+                    ChoiceChips(opts, invoicePolicy?.takeIf { id -> policies.any { it.id == id } }, ::label, { invoicePolicy = it })
+                    Spacer(Modifier.height(Studio.space.xxs))
+                    Text("\"Profile terms\" uses the terms in your Business profile.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+
+            TitledCard("Bookings") {
+                TimeField(earlyBefore, { m -> if (m != null) earlyBefore = m }, "Early-morning starts before")
+                Spacer(Modifier.height(Studio.space.xxs))
+                Text("Events that start before this time count as early-morning starts.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+
+            TitledCard("PDF") {
                 SwitchRow("Amount in words", "e.g. Rupees Twelve Thousand Only", words) { words = it }
                 SwitchRow("Signature", "Prints your signature image if added", signature) { signature = it }
                 SwitchRow("UPI ID", "Shows your UPI ID for quick payment", showUpi) { showUpi = it }
             }
 
-            Button(onClick = { save() }, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text("Save settings") }
+            Spacer(Modifier.height(Studio.space.xl))
+            Button(onClick = { save() }, modifier = Modifier.fillMaxWidth().heightIn(min = Studio.space.touch)) { Text("Save settings") }
         }
     }
 }
 
 @Composable
 private fun PreviewLine(label: String, value: String) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(vertical = Studio.space.xxs), verticalAlignment = Alignment.CenterVertically) {
         Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
         Text(value, style = MaterialTheme.typography.titleSmall.merge(MoneyStyle), color = MaterialTheme.colorScheme.primary)
     }
@@ -216,9 +265,14 @@ private fun PreviewLine(label: String, value: String) {
 
 @Composable
 private fun SwitchRow(title: String, subtitle: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable { onChange(!checked) }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = Studio.space.touch)
+            .toggleable(value = checked, role = androidx.compose.ui.semantics.Role.Switch, onValueChange = onChange)
+            .padding(vertical = Studio.space.xxs),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         RowTexts(title, subtitle, Modifier.weight(1f))
-        Spacer(Modifier.width(12.dp))
-        Switch(checked = checked, onCheckedChange = onChange)
+        Spacer(Modifier.width(Studio.space.sm))
+        Switch(checked = checked, onCheckedChange = null)
     }
 }

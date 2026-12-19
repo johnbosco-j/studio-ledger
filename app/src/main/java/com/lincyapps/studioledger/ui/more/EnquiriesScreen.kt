@@ -84,19 +84,46 @@ import com.lincyapps.studioledger.ui.components.DateField
 import com.lincyapps.studioledger.ui.components.EmptyState
 import com.lincyapps.studioledger.ui.components.Field
 import com.lincyapps.studioledger.ui.components.MoneyField
-import com.lincyapps.studioledger.ui.components.SectionCard
 import com.lincyapps.studioledger.ui.components.StatusPill
 import com.lincyapps.studioledger.ui.components.enquiryStatusColor
 import com.lincyapps.studioledger.ui.go
-import com.lincyapps.studioledger.ui.theme.Danger
+import com.lincyapps.studioledger.ui.theme.Accent
+import com.lincyapps.studioledger.ui.theme.Accents
+import com.lincyapps.studioledger.ui.theme.Studio
+import com.lincyapps.studioledger.ui.theme.bg
+import com.lincyapps.studioledger.ui.theme.fg
+import com.lincyapps.studioledger.ui.components.AccentSpine
+import com.lincyapps.studioledger.ui.components.AccentTile
+import com.lincyapps.studioledger.ui.components.IllustratedEmpty
+import com.lincyapps.studioledger.ui.components.staggerIn
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import com.lincyapps.studioledger.ui.theme.MoneyStyle
-import com.lincyapps.studioledger.ui.theme.Success
 
 // =====================================================================
 // Enquiries list
 // =====================================================================
 
-@OptIn(ExperimentalMaterial3Api::class)
+internal fun EnquiryStatus.accent(): Accent = when (this) {
+    EnquiryStatus.NEW -> Accents.peacock
+    EnquiryStatus.FOLLOW_UP -> Accents.haldi
+    EnquiryStatus.QUOTED -> Accents.plum
+    EnquiryStatus.WON -> Accents.mehendi
+    EnquiryStatus.LOST -> Accents.slate
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun EnquiriesScreen(nav: NavHostController) {
     val repo = LocalRepo.current
@@ -122,74 +149,79 @@ fun EnquiriesScreen(nav: NavHostController) {
     }
 
     Scaffold(
-        topBar = {
-            BackTopBar("Enquiries", onBack = { nav.popBackStack() }, actions = {
-                TextButton(onClick = { nav.go(Routes.enquiryEdit()) }) {
-                    Icon(Icons.Outlined.Add, null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text("New enquiry")
-                }
-            })
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = { BackTopBar("Enquiries", onBack = { nav.popBackStack() }) },
+        floatingActionButton = {
+            ExtendedFloatingActionButton(
+                onClick = { nav.go(Routes.enquiryEdit()) },
+                icon = { Icon(Icons.Outlined.Add, null) }, text = { Text("New enquiry") },
+                containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary,
+            )
         },
     ) { pad ->
-        if (all.isEmpty()) {
-            Column(Modifier.fillMaxSize().padding(pad), verticalArrangement = Arrangement.Center) {
-                EmptyState(
-                    Icons.Outlined.PersonSearch, "No enquiries yet",
-                    "Log every lead from Instagram, WhatsApp or walk-ins, set a follow-up date and convert it to a quote or booking in one tap.",
-                ) { Button(onClick = { nav.go(Routes.enquiryEdit()) }) { Text("Add first enquiry") } }
+        Box(Modifier.fillMaxSize().padding(top = pad.calculateTopPadding()), contentAlignment = Alignment.TopCenter) {
+            if (all.isEmpty()) {
+                IllustratedEmpty(
+                    Icons.Outlined.PersonSearch, Accents.haldi, "No enquiries yet",
+                    "Log every lead from Instagram, WhatsApp or walk-ins. Set a follow-up date and turn it into a quote or booking in one tap.",
+                    Modifier.padding(top = Studio.space.xxl),
+                ) { Button(onClick = { nav.go(Routes.enquiryEdit()) }, modifier = Modifier.heightIn(min = Studio.space.touch)) { Text("Add enquiry") } }
+                return@Box
             }
-            return@Scaffold
-        }
-        LazyColumn(
-            Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = pad.calculateTopPadding() + 8.dp, bottom = pad.calculateBottomPadding() + 96.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            item(key = "metric") {
-                Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f), modifier = Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(16.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            IconTile(Icons.AutoMirrored.Outlined.TrendingUp, Success)
-                            Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text("Conversion rate", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text("$rate%", style = MaterialTheme.typography.headlineSmall.merge(MoneyStyle))
+            LazyColumn(
+                Modifier.widthIn(max = Studio.space.maxContent).fillMaxWidth(),
+                contentPadding = PaddingValues(start = Studio.space.gutter, end = Studio.space.gutter, top = Studio.space.xs, bottom = Studio.space.listBottom),
+                verticalArrangement = Arrangement.spacedBy(Studio.space.xs),
+            ) {
+                item(key = "metric") {
+                    WhiteCard(Modifier.staggerIn(0, "metric")) {
+                        Column(Modifier.padding(Studio.space.md)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                AccentTile(Icons.AutoMirrored.Outlined.TrendingUp, Accents.mehendi)
+                                Spacer(Modifier.width(Studio.space.sm))
+                                Column(Modifier.weight(1f)) {
+                                    Text("$rate%", style = Studio.type.figureL, color = Studio.colors.figure)
+                                    Text("of enquiries became bookings", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
                             }
-                            Column(horizontalAlignment = Alignment.End) {
-                                Text("$won won · $closedLost lost", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text("${all.size} total", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Spacer(Modifier.height(Studio.space.sm))
+                            LinearProgressIndicator(
+                                progress = { rate / 100f }, modifier = Modifier.fillMaxWidth().height(Studio.space.xs),
+                                color = Accents.mehendi.fg(), trackColor = Accents.mehendi.bg(), drawStopIndicator = {},
+                            )
+                            Spacer(Modifier.height(Studio.space.xs))
+                            Text("$won won · $closedLost lost · ${all.size} total", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+                item(key = "pipeline") {
+                    Column(Modifier.staggerIn(1, "pipeline")) {
+                        SectionTitle("Pipeline", meta = if (filter == null) "Tap a stage to filter" else "Showing ${EnquiryStatus.valueOf(filter!!).label.lowercase()}", action = {
+                            if (filter != null) TextButton(onClick = { filter = null }) { Text("Show all") }
+                        })
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(Studio.space.xs), verticalArrangement = Arrangement.spacedBy(Studio.space.xs)) {
+                            EnquiryStatus.entries.forEach { st ->
+                                StageTile(st, counts[st] ?: 0, selected = filter == st.name) { filter = if (filter == st.name) null else st.name }
                             }
                         }
-                        Spacer(Modifier.height(10.dp))
-                        LinearProgressIndicator(
-                            progress = { rate / 100f }, modifier = Modifier.fillMaxWidth().height(6.dp),
-                            color = Success, trackColor = MaterialTheme.colorScheme.surfaceContainerLowest, drawStopIndicator = {},
-                        )
                     }
                 }
-            }
-            item(key = "filters") {
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = filter == null, onClick = { filter = null }, label = { Text("All ${all.size}") })
-                    EnquiryStatus.entries.forEach { s ->
-                        FilterChip(selected = filter == s.name, onClick = { filter = if (filter == s.name) null else s.name }, label = { Text("${s.label} ${counts[s] ?: 0}") })
+                if (grouped.isEmpty()) {
+                    item(key = "none") {
+                        Text("No enquiries at this stage.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(Studio.space.md))
                     }
                 }
-            }
-            if (grouped.isEmpty()) {
-                item(key = "none") {
-                    Text("Nothing here yet.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
-                }
-            }
-            grouped.forEach { (status, list) ->
-                item(key = "h-${status.name}") {
-                    Row(Modifier.padding(top = 8.dp, start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(status.label, style = MaterialTheme.typography.titleSmall, color = enquiryStatusColor(status))
-                        Spacer(Modifier.width(8.dp))
-                        Text("${list.size}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                var idx = 2
+                grouped.forEach { (status, list) ->
+                    item(key = "h-${status.name}") {
+                        SectionTitle(status.label, meta = plural(list.size, "enquiry", "enquiries"))
                     }
-                }
-                items(list, key = { it.id }) { e ->
-                    EnquiryCard(e, today, onClick = { nav.go(Routes.enquiryEdit(e.id)) }, onCall = { Share.call(context, e.phone) })
+                    list.forEach { e ->
+                        val i = idx++
+                        item(key = e.id) {
+                            EnquiryCard(e, today, Modifier.staggerIn(i, e.id), onClick = { nav.go(Routes.enquiryEdit(e.id)) }, onCall = { Share.call(context, e.phone) })
+                        }
+                    }
                 }
             }
         }
@@ -197,38 +229,55 @@ fun EnquiriesScreen(nav: NavHostController) {
 }
 
 @Composable
-private fun EnquiryCard(e: Enquiry, today: Long, onClick: () -> Unit, onCall: () -> Unit) {
-    Surface(
-        onClick = onClick, shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), modifier = Modifier.fillMaxWidth(),
+private fun StageTile(status: EnquiryStatus, count: Int, selected: Boolean, onClick: () -> Unit) {
+    val accent = status.accent()
+    val shape = RoundedCornerShape(Studio.radius.card)
+    Column(
+        Modifier.widthIn(min = Studio.size.rowMin + Studio.space.md).clip(shape)
+            .background(accent.bg())
+            .then(if (selected) Modifier.border(Studio.space.xxs / 2, accent.fg(), shape) else Modifier)
+            .selectable(selected = selected, role = Role.Tab, onClick = onClick)
+            .padding(horizontal = Studio.space.sm, vertical = Studio.space.xs),
     ) {
-        Column(Modifier.padding(14.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Avatar(e.name, size = 40)
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(e.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    val sub = listOf(e.occasion, e.source).filter { it.isNotBlank() }.joinToString(" · ")
-                    if (sub.isNotBlank()) Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+        Text(count.toString(), style = Studio.type.figureL, color = accent.fg())
+        Text(status.label, style = MaterialTheme.typography.labelMedium, color = accent.fg())
+    }
+}
+
+@Composable
+private fun EnquiryCard(e: Enquiry, today: Long, modifier: Modifier = Modifier, onClick: () -> Unit, onCall: () -> Unit) {
+    val accent = e.status.accent()
+    WhiteCard(modifier, onClick = onClick, onClickLabel = "Open enquiry") {
+        Row(Modifier.height(IntrinsicSize.Min)) {
+            AccentSpine(accent, Modifier.padding(vertical = Studio.space.sm))
+            Column(Modifier.weight(1f).padding(start = Studio.space.sm, end = Studio.space.xxs, top = Studio.space.sm, bottom = Studio.space.sm)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Avatar(e.name, size = 40)
+                    Spacer(Modifier.width(Studio.space.sm))
+                    Column(Modifier.weight(1f)) {
+                        Text(e.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        val sub = listOf(e.occasion, e.source).filter { it.isNotBlank() }.joinToString(" · ")
+                        if (sub.isNotBlank()) Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    if (e.phone.isNotBlank()) IconButton(onClick = onCall) { Icon(Icons.Outlined.Call, "Call ${e.name}", tint = MaterialTheme.colorScheme.primary) }
                 }
-                StatusPill(e.status.label, enquiryStatusColor(e.status))
-                if (e.phone.isNotBlank()) IconButton(onClick = onCall) { Icon(Icons.Outlined.Call, "Call", tint = MaterialTheme.colorScheme.primary) }
-            }
-            val hasMeta = e.desiredDate != null || e.budgetPaise != null || e.followUpDate != null
-            if (hasMeta) {
-                Spacer(Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    e.desiredDate?.let { Meta(Icons.Outlined.Event, Dates.format(it)) }
-                    e.budgetPaise?.takeIf { it > 0 }?.let { Meta(Icons.Outlined.CurrencyRupee, Money.format(it, symbol = false)) }
-                    e.followUpDate?.let {
-                        val open = e.status == EnquiryStatus.NEW || e.status == EnquiryStatus.FOLLOW_UP
-                        val overdue = open && it < today
-                        val due = open && it == today
-                        Meta(
-                            Icons.Outlined.NotificationsActive,
-                            when { overdue -> "Overdue ${Dates.short(it)}"; due -> "Today"; else -> Dates.short(it) },
-                            color = if (overdue) Danger else if (due) MaterialTheme.colorScheme.primary else null,
-                        )
+                val hasMeta = e.desiredDate != null || (e.budgetPaise ?: 0) > 0 || e.followUpDate != null
+                Spacer(Modifier.height(Studio.space.xs))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(Studio.space.md), verticalArrangement = Arrangement.spacedBy(Studio.space.xxs)) {
+                    StatusPill(e.status.label, accent.fg())
+                    if (hasMeta) {
+                        e.desiredDate?.let { Meta(Icons.Outlined.Event, Dates.format(it)) }
+                        e.budgetPaise?.takeIf { it > 0 }?.let { Meta(Icons.Outlined.CurrencyRupee, Money.format(it, symbol = false)) }
+                        e.followUpDate?.let {
+                            val open = e.status == EnquiryStatus.NEW || e.status == EnquiryStatus.FOLLOW_UP
+                            val overdue = open && it < today
+                            val due = open && it == today
+                            Meta(
+                                Icons.Outlined.NotificationsActive,
+                                when { overdue -> "Overdue ${Dates.short(it)}"; due -> "Call today"; else -> Dates.short(it) },
+                                color = if (overdue) Studio.colors.owed else if (due) MaterialTheme.colorScheme.primary else null,
+                            )
+                        }
                     }
                 }
             }
@@ -240,8 +289,8 @@ private fun EnquiryCard(e: Enquiry, today: Long, onClick: () -> Unit, onCall: ()
 private fun Meta(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String, color: androidx.compose.ui.graphics.Color? = null) {
     val c = color ?: MaterialTheme.colorScheme.onSurfaceVariant
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, null, tint = c, modifier = Modifier.size(15.dp))
-        Spacer(Modifier.width(4.dp))
+        Icon(icon, null, tint = c, modifier = Modifier.size(Studio.size.iconSmall))
+        Spacer(Modifier.width(Studio.space.xxs))
         Text(text, style = MaterialTheme.typography.bodySmall.merge(MoneyStyle), color = c)
     }
 }
@@ -353,20 +402,20 @@ fun EnquiryEditScreen(nav: NavHostController, enquiryId: String?) {
     Scaffold(
         topBar = {
             BackTopBar(if (isSaved) "Enquiry" else "New enquiry", onBack = { nav.popBackStack() }, actions = {
-                if (isSaved) IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Outlined.DeleteOutline, "Delete") }
+                if (isSaved) IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Outlined.DeleteOutline, "Delete enquiry") }
                 TextButton(onClick = { if (save() != null && !isSaved) nav.popBackStack() }) { Text("Save") }
             })
         },
+        containerColor = MaterialTheme.colorScheme.background,
     ) { pad ->
         Column(
-            Modifier.fillMaxSize().padding(pad).imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 96.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            Modifier.fillMaxSize().padding(pad).imePadding().verticalScroll(rememberScrollState()).padding(horizontal = Studio.space.gutter).padding(top = Studio.space.xs, bottom = Studio.space.listBottom),
         ) {
             if (isSaved) {
-                SectionCard {
+                WhiteCard { Column(Modifier.padding(Studio.space.md)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Avatar(name.ifBlank { "?" }, size = 44)
-                        Spacer(Modifier.width(12.dp))
+                        Spacer(Modifier.width(Studio.space.sm))
                         Column(Modifier.weight(1f)) {
                             Text(name.ifBlank { "Unnamed" }, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(
@@ -374,58 +423,58 @@ fun EnquiryEditScreen(nav: NavHostController, enquiryId: String?) {
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        StatusPill(status.label, enquiryStatusColor(status))
+                        StatusPill(status.label, status.accent().fg())
                     }
                     if (phone.isNotBlank()) {
-                        Spacer(Modifier.height(12.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Spacer(Modifier.height(Studio.space.sm))
+                        Row(horizontalArrangement = Arrangement.spacedBy(Studio.space.xs)) {
                             OutlinedButton(onClick = { Share.call(context, phone) }, modifier = Modifier.weight(1f)) {
-                                Icon(Icons.Outlined.Call, null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Call")
+                                Icon(Icons.Outlined.Call, null, modifier = Modifier.size(Studio.size.iconSmall)); Spacer(Modifier.width(Studio.space.xxs)); Text("Call")
                             }
                             OutlinedButton(onClick = { Share.whatsappText(context, phone, "Hi ${name.trim().split(" ").first()}, ") }, modifier = Modifier.weight(1f)) {
-                                Icon(Icons.AutoMirrored.Outlined.Chat, null, modifier = Modifier.size(18.dp), tint = Success); Spacer(Modifier.width(6.dp)); Text("WhatsApp")
+                                Icon(Icons.AutoMirrored.Outlined.Chat, null, modifier = Modifier.size(Studio.size.iconSmall), tint = Studio.colors.paid); Spacer(Modifier.width(Studio.space.xxs)); Text("WhatsApp")
                             }
                         }
                     }
-                }
+                } }
             }
 
-            SectionCard(title = "Contact") {
+            TitledCard("Contact") {
                 Field(name, { name = it; if (nameError != null) nameError = null }, "Name *", error = nameError)
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(Studio.space.xs))
                 Field(
                     phone, { phone = it.filter { c -> c.isDigit() || c == '+' || c == ' ' }.take(16); if (phoneError != null) phoneError = null },
                     "Phone", keyboard = KeyboardType.Phone, leading = Icons.Outlined.Phone, error = phoneError,
                 )
             }
 
-            SectionCard(title = "Occasion") {
+            TitledCard("Occasion") {
                 ChoiceChips(OCCASIONS, occasion.ifBlank { null }, { it }, { occasion = if (occasion == it) "" else it })
-                Spacer(Modifier.height(12.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Spacer(Modifier.height(Studio.space.sm))
+                Row(horizontalArrangement = Arrangement.spacedBy(Studio.space.xs)) {
                     DateField(desired, { desired = it }, "Desired date", Modifier.weight(1f), clearable = true)
                     MoneyField(budget, { budget = it }, "Budget", Modifier.weight(1f))
                 }
             }
 
-            SectionCard(title = "Source") {
+            TitledCard("Source") {
                 ChoiceChips(SOURCES, source, { it }, { source = it })
             }
 
-            SectionCard(title = "Status & follow-up") {
+            TitledCard("Status & follow-up") {
                 ChoiceChips(EnquiryStatus.entries.toList(), status, { it.label }, { status = it })
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(Studio.space.sm))
                 DateField(followUp, { followUp = it }, "Follow-up date", clearable = true)
                 val open = status == EnquiryStatus.NEW || status == EnquiryStatus.FOLLOW_UP
                 followUp?.let {
                     if (open && it < Dates.today()) {
-                        Spacer(Modifier.height(6.dp))
-                        Text("Follow-up is overdue", color = Danger, style = MaterialTheme.typography.bodySmall)
+                        Spacer(Modifier.height(Studio.space.xxs))
+                        Text("Follow-up is overdue", color = Studio.colors.owed, style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
 
-            SectionCard(title = "Notes") {
+            TitledCard("Notes") {
                 OutlinedTextField(
                     value = notes, onValueChange = { notes = it }, modifier = Modifier.fillMaxWidth(), minLines = 3,
                     placeholder = { Text("Look references, number of people, venue, special requests…") },
@@ -434,27 +483,27 @@ fun EnquiryEditScreen(nav: NavHostController, enquiryId: String?) {
             }
 
             if (isSaved) {
-                SectionCard(title = "Next step") {
+                TitledCard("Next step") {
                     val linkedBill = saved?.linkedBillId?.let { repo.bill(it) }
                     val linkedBooking = saved?.linkedBookingId?.let { repo.booking(it) }
                     FilledTonalButton(onClick = { convertToQuote() }, modifier = Modifier.fillMaxWidth()) {
-                        Icon(Icons.Outlined.RequestQuote, null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
+                        Icon(Icons.Outlined.RequestQuote, null, modifier = Modifier.size(Studio.size.iconSmall)); Spacer(Modifier.width(Studio.space.xs))
                         Text(if (linkedBill != null) "Open quotation ${linkedBill.number ?: "(draft)"}" else "Convert to quotation")
                     }
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(Studio.space.xs))
                     Button(onClick = { convertToBooking() }, modifier = Modifier.fillMaxWidth()) {
-                        Icon(Icons.Outlined.EventAvailable, null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
+                        Icon(Icons.Outlined.EventAvailable, null, modifier = Modifier.size(Studio.size.iconSmall)); Spacer(Modifier.width(Studio.space.xs))
                         Text(if (linkedBooking != null) "Open booking" else "Convert to booking")
                     }
                     if (status != EnquiryStatus.LOST && status != EnquiryStatus.WON) {
-                        Spacer(Modifier.height(8.dp))
+                        Spacer(Modifier.height(Studio.space.xs))
                         OutlinedButton(onClick = { confirmLost = true }, modifier = Modifier.fillMaxWidth()) {
-                            Icon(Icons.Outlined.ThumbDown, null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Mark lost")
+                            Icon(Icons.Outlined.ThumbDown, null, modifier = Modifier.size(Studio.size.iconSmall)); Spacer(Modifier.width(Studio.space.xs)); Text("Mark lost")
                         }
                     }
                 }
             } else {
-                Button(onClick = { if (save() != null) nav.popBackStack() }, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text("Save enquiry") }
+                Button(onClick = { if (save() != null) nav.popBackStack() }, modifier = Modifier.fillMaxWidth().padding(top = Studio.space.xl).heightIn(min = Studio.space.touch)) { Text("Save enquiry") }
             }
             Spacer(Modifier.navigationBarsPadding())
         }

@@ -58,6 +58,10 @@ import androidx.compose.material.icons.outlined.PanTool
 import androidx.compose.material.icons.outlined.Spa
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import com.lincyapps.studioledger.ui.bills.FitText
+import com.lincyapps.studioledger.ui.bills.isNarrow
 
 /** None / % / ₹ toggle plus the matching value field. Value is bp for PCT, paise for FLAT. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -69,8 +73,8 @@ internal fun DiscountEditor(
     modifier: Modifier = Modifier,
     maxFlat: Long? = null,
 ) {
-    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        val modes = listOf(DiscountMode.NONE to "None", DiscountMode.PCT to "%", DiscountMode.FLAT to "₹")
+    val modes = listOf(DiscountMode.NONE to "None", DiscountMode.PCT to "%", DiscountMode.FLAT to "₹")
+    val toggle: @Composable () -> Unit = {
         SingleChoiceSegmentedButtonRow(Modifier.widthIn(max = 180.dp)) {
             modes.forEachIndexed { i, (m, label) ->
                 SegmentedButton(
@@ -81,8 +85,25 @@ internal fun DiscountEditor(
                 ) { Text(label, maxLines = 1) }
             }
         }
-        Spacer(Modifier.width(Studio.space.sm))
-        Column(Modifier.weight(1f)) {
+    }
+    // Cramped (320 dp / big text): toggle above the field so the field keeps full width.
+    if (isNarrow()) {
+        Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Studio.space.xs)) {
+            toggle()
+            DiscountValue(mode, value, onChange, maxFlat, Modifier.fillMaxWidth())
+        }
+    } else {
+        Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            toggle()
+            Spacer(Modifier.width(Studio.space.sm))
+            DiscountValue(mode, value, onChange, maxFlat, Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun DiscountValue(mode: DiscountMode, value: Long, onChange: (DiscountMode, Long) -> Unit, maxFlat: Long?, modifier: Modifier) {
+        Column(modifier) {
             when (mode) {
                 DiscountMode.NONE -> Text(
                     "No discount", style = MaterialTheme.typography.bodyMedium,
@@ -96,10 +117,10 @@ internal fun DiscountEditor(
                         onValueChange = { t ->
                             val clean = t.filter { it.isDigit() || it == '.' }.take(6)
                             text = clean
-                            val bp = Money.parseBp(clean)
+                            val bp = if (clean.isEmpty()) 0L else Money.parseBp(clean)
                             err = when {
-                                bp == null -> "Enter a number"
-                                bp > 10000 -> "Max 100%"
+                                bp == null -> "Enter a number, like 10"
+                                bp > 10000 -> "Enter 100 or less"
                                 else -> null
                             }
                             if (bp != null) onChange(DiscountMode.PCT, bp.coerceIn(0, 10000))
@@ -117,12 +138,11 @@ internal fun DiscountEditor(
                 DiscountMode.FLAT -> {
                     MoneyField(value, { onChange(DiscountMode.FLAT, it) }, "Discount")
                     if (maxFlat != null && value > maxFlat) {
-                        Text("More than the amount", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(start = Studio.space.sm, top = Studio.space.xxs))
+                        Text("More than the amount. Lower it to ${Money.format(maxFlat)} or less.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(start = Studio.space.sm, top = Studio.space.xxs))
                     }
                 }
             }
         }
-    }
 }
 
 /** Compact − qty + stepper, 1..999. */
@@ -137,9 +157,9 @@ internal fun QtyStepper(qty: Int, onChange: (Int) -> Unit, modifier: Modifier = 
             IconButton(onClick = { onChange((qty - 1).coerceAtLeast(1)) }, enabled = qty > 1, modifier = Modifier.size(Studio.space.touch)) {
                 Icon(Icons.Outlined.Remove, contentDescription = "Decrease quantity", modifier = Modifier.size(Studio.size.iconSmall))
             }
-            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(Studio.size.chip)) {
-                Text("Qty", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(qty.toString(), style = MaterialTheme.typography.titleMedium.merge(MoneyStyle), textAlign = TextAlign.Center)
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.widthIn(min = Studio.size.chip)) {
+                Text("Qty", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
+                Text(qty.toString(), style = MaterialTheme.typography.titleMedium.merge(MoneyStyle), textAlign = TextAlign.Center, maxLines = 1, softWrap = false)
             }
             IconButton(onClick = { onChange((qty + 1).coerceAtMost(999)) }, enabled = qty < 999, modifier = Modifier.size(Studio.space.touch)) {
                 Icon(Icons.Outlined.Add, contentDescription = "Increase quantity", modifier = Modifier.size(Studio.size.iconSmall))
@@ -168,7 +188,7 @@ internal fun InfoBanner(text: String, modifier: Modifier = Modifier, color: Colo
         Row(Modifier.padding(horizontal = Studio.space.sm, vertical = Studio.space.sm), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Outlined.Info, null, tint = color, modifier = Modifier.size(Studio.size.iconSmall))
             Spacer(Modifier.width(Studio.space.sm))
-            Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+            Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
         }
     }
 }
@@ -183,7 +203,12 @@ internal fun TotalRow(label: String, value: String, modifier: Modifier = Modifie
             color = if (strong) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.weight(1f),
         )
-        Text(value, style = (if (strong) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyMedium).merge(MoneyStyle), color = color)
+        Spacer(Modifier.width(Studio.space.xs))
+        // Money shrinks rather than wrapping mid-figure (₹99,99,99,999 at 200% text).
+        FitText(
+            value, (if (strong) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyMedium).merge(MoneyStyle),
+            color = color, modifier = Modifier.weight(1.4f, fill = false), textAlign = TextAlign.End,
+        )
     }
 }
 
@@ -209,7 +234,8 @@ internal fun EditorSection(modifier: Modifier = Modifier, title: String? = null,
     Column(modifier.fillMaxWidth().clip(RoundedCornerShape(Studio.radius.card)).background(Studio.colors.card).padding(Studio.space.md)) {
         if (title != null || trailing != null) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                if (title != null) Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                if (title != null) Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f).semantics { heading() })
+                else Spacer(Modifier.weight(1f))
                 trailing?.invoke()
             }
             Spacer(Modifier.height(Studio.space.xs))

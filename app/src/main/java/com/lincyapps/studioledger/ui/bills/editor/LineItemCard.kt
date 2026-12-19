@@ -48,7 +48,6 @@ import com.lincyapps.studioledger.data.DiscountMode
 import com.lincyapps.studioledger.domain.BillCalculator
 import com.lincyapps.studioledger.domain.Dates
 import com.lincyapps.studioledger.domain.Money
-import com.lincyapps.studioledger.ui.components.AnimatedMoney
 import com.lincyapps.studioledger.ui.components.DateField
 import com.lincyapps.studioledger.ui.components.Field
 import com.lincyapps.studioledger.ui.components.MoneyField
@@ -59,8 +58,23 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import kotlinx.coroutines.delay
+import androidx.compose.ui.unit.dp
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.ui.text.style.TextAlign
+import com.lincyapps.studioledger.ui.bills.FitText
+import com.lincyapps.studioledger.ui.bills.isNarrow
+import com.lincyapps.studioledger.ui.components.reducedMotion
 
 /** One editable bill line rendered as a card. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun LineItemCard(
     index: Int,
@@ -90,6 +104,10 @@ internal fun LineItemCard(
     }
 
     val accent = categoryAccent(category)
+    val narrow = isNarrow()
+    val still = reducedMotion()
+    // Indent under the icon tile only when there's room; at 320 dp / big text the fields use the full width.
+    val indent = if (narrow) Studio.space.xxs else Studio.size.avatar + Studio.space.sm
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(Studio.radius.card),
@@ -123,19 +141,34 @@ internal fun LineItemCard(
                 }
             }
             Spacer(Modifier.height(Studio.space.sm))
-            Row(Modifier.padding(start = Studio.size.avatar + Studio.space.sm, end = Studio.space.xs), verticalAlignment = Alignment.CenterVertically) {
-                QtyStepper(line.qty, { onChange(line.copy(qty = it)) })
-                Spacer(Modifier.width(Studio.space.sm))
+            val rate: @Composable (Modifier) -> Unit = { m ->
                 MoneyField(
                     paise = line.ratePaise,
                     onChange = { onChange(line.copy(ratePaise = it.coerceAtMost(10_00_000_00L))) },
                     label = "Rate",
-                    modifier = Modifier.weight(1f),
+                    modifier = m,
                 )
             }
+            if (narrow) {
+                // Stepper above the rate so the rate field isn't squeezed to a few characters.
+                Column(Modifier.padding(start = indent, end = Studio.space.xs), verticalArrangement = Arrangement.spacedBy(Studio.space.xs)) {
+                    QtyStepper(line.qty, { onChange(line.copy(qty = it)) })
+                    rate(Modifier.fillMaxWidth())
+                }
+            } else {
+                Row(Modifier.padding(start = indent, end = Studio.space.xs), verticalAlignment = Alignment.CenterVertically) {
+                    QtyStepper(line.qty, { onChange(line.copy(qty = it)) })
+                    Spacer(Modifier.width(Studio.space.sm))
+                    rate(Modifier.weight(1f))
+                }
+            }
 
-            AnimatedVisibility(visible = expanded, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
-                Column(Modifier.padding(start = Studio.size.avatar + Studio.space.sm, end = Studio.space.xs, top = Studio.space.sm)) {
+            AnimatedVisibility(
+                visible = expanded,
+                enter = if (still) EnterTransition.None else expandVertically() + fadeIn(),
+                exit = if (still) ExitTransition.None else shrinkVertically() + fadeOut(),
+            ) {
+                Column(Modifier.padding(start = indent, end = Studio.space.xs, top = Studio.space.sm)) {
                     DateField(
                         epochDay = line.eventDate,
                         onChange = { onChange(line.copy(eventDate = it)) },
@@ -155,33 +188,55 @@ internal fun LineItemCard(
             }
 
             Spacer(Modifier.height(Studio.space.xs))
-            HorizontalDivider(Modifier.padding(start = Studio.size.avatar + Studio.space.sm, end = Studio.space.xs), color = Studio.colors.rule)
-            Row(Modifier.fillMaxWidth().padding(start = Studio.size.avatar), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onMoveUp, enabled = index > 0) { Icon(Icons.Outlined.ArrowUpward, "Move up", modifier = Modifier.size(Studio.size.iconSmall)) }
-                IconButton(onClick = onMoveDown, enabled = index < count - 1) { Icon(Icons.Outlined.ArrowDownward, "Move down", modifier = Modifier.size(Studio.size.iconSmall)) }
-                TextButton(onClick = { expanded = !expanded }) {
-                    Text(if (expanded) "Less" else extrasLabel(line))
-                    Icon(if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null, modifier = Modifier.size(Studio.size.iconSmall))
+            HorizontalDivider(Modifier.padding(start = indent, end = Studio.space.xs), color = Studio.colors.rule)
+            // Controls and the line amount wrap onto two rows when there isn't room, instead of pushing the amount off the card.
+            FlowRow(
+                Modifier.fillMaxWidth().padding(start = if (narrow) 0.dp else Studio.size.avatar),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onMoveUp, enabled = index > 0) { Icon(Icons.Outlined.ArrowUpward, "Move item ${index + 1} up", modifier = Modifier.size(Studio.size.iconSmall)) }
+                    IconButton(onClick = onMoveDown, enabled = index < count - 1) { Icon(Icons.Outlined.ArrowDownward, "Move item ${index + 1} down", modifier = Modifier.size(Studio.size.iconSmall)) }
+                    TextButton(onClick = { expanded = !expanded }) {
+                        Text(if (expanded) "Hide date and discount" else extrasLabel(line), maxLines = 2)
+                        Icon(if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null, modifier = Modifier.size(Studio.size.iconSmall))
+                    }
                 }
-                Spacer(Modifier.weight(1f))
-                Column(horizontalAlignment = Alignment.End, modifier = Modifier.padding(end = Studio.space.sm)) {
+                Column(horizontalAlignment = Alignment.End, modifier = Modifier.weight(1f, fill = false).padding(start = Studio.space.xs, end = Studio.space.sm)) {
                     if (totals.discount > 0) {
                         Text(
                             Money.format(totals.gross),
                             style = MaterialTheme.typography.labelSmall.merge(MoneyStyle),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textDecoration = TextDecoration.LineThrough,
+                            maxLines = 1, softWrap = false,
+                            modifier = Modifier.semantics { contentDescription = "Before discount ${Money.format(totals.gross)}" },
                         )
                     }
                     if (totals.net == 0L && line.description.isNotBlank()) {
                         Text("Complimentary", style = MaterialTheme.typography.titleSmall, color = Studio.colors.paid)
                     } else {
-                        AnimatedMoney(totals.net, style = Studio.type.figureM, color = Studio.colors.figure)
+                        LineAmount(totals.net, still)
                     }
                 }
             }
         }
     }
+}
+
+/** Line amount: slides on change (unless motion is off) and shrinks instead of clipping big figures. */
+@Composable
+private fun LineAmount(paise: Long, still: Boolean) {
+    if (still) { FitText(Money.format(paise), Studio.type.figureM, color = Studio.colors.figure, textAlign = TextAlign.End); return }
+    AnimatedContent(
+        targetState = paise,
+        transitionSpec = {
+            val up = targetState > initialState
+            (slideInVertically { if (up) it / 2 else -it / 2 } + fadeIn()) togetherWith (slideOutVertically { if (up) -it / 2 else it / 2 } + fadeOut())
+        },
+        label = "line-total",
+    ) { v -> FitText(Money.format(v), Studio.type.figureM, color = Studio.colors.figure, textAlign = TextAlign.End) }
 }
 
 private fun extrasLabel(l: BillLine): String {
@@ -193,5 +248,5 @@ private fun extrasLabel(l: BillLine): String {
             DiscountMode.NONE -> {}
         }
     }
-    return if (parts.isEmpty()) "Date & discount" else parts.joinToString(" · ")
+    return if (parts.isEmpty()) "Date and discount" else parts.joinToString(" · ")
 }

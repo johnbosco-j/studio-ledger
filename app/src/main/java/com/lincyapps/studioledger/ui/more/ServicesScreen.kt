@@ -72,13 +72,53 @@ import com.lincyapps.studioledger.ui.components.Field
 import com.lincyapps.studioledger.ui.components.MoneyText
 import com.lincyapps.studioledger.ui.components.MoneyField
 import com.lincyapps.studioledger.ui.theme.MoneyStyle
-import com.lincyapps.studioledger.ui.theme.Success
+import com.lincyapps.studioledger.ui.theme.Accents
+import com.lincyapps.studioledger.ui.theme.Studio
+import com.lincyapps.studioledger.ui.theme.fg
+import com.lincyapps.studioledger.ui.components.AccentTile
+import com.lincyapps.studioledger.ui.components.IllustratedEmpty
+import com.lincyapps.studioledger.ui.components.staggerIn
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material.icons.outlined.AddCircleOutline
+import androidx.compose.material.icons.outlined.BackHand
+import androidx.compose.material.icons.outlined.Brush
+import androidx.compose.material.icons.outlined.Checkroom
+import androidx.compose.material.icons.outlined.ContentCut
+import androidx.compose.material.icons.outlined.Face
+import androidx.compose.material.icons.outlined.Star
+import androidx.compose.material.icons.outlined.TouchApp
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 
 private fun durationText(min: Int?): String? = when {
     min == null || min <= 0 -> null
     min < 60 -> "$min min"
     min % 60 == 0 -> "${min / 60} hr"
     else -> "${min / 60} hr ${min % 60} min"
+}
+
+/** Category options for the service sheet: the standard list plus "Add-ons" and any custom ones in use. */
+private fun categoryOptions(services: List<ServiceItem>): List<String> =
+    (SERVICE_CATEGORIES + ADD_ONS + services.map { it.category }).filter { it.isNotBlank() }.distinct()
+
+private const val ADD_ONS = "Add-ons"
+
+private fun categoryIcon(cat: String): ImageVector = when (cat.lowercase()) {
+    "makeup" -> Icons.Outlined.Brush
+    "hair" -> Icons.Outlined.ContentCut
+    "draping" -> Icons.Outlined.Checkroom
+    "mehendi" -> Icons.Outlined.Spa
+    "nails" -> Icons.Outlined.BackHand
+    "skin" -> Icons.Outlined.Face
+    "grooming" -> Icons.Outlined.Face
+    "add-ons" -> Icons.Outlined.AddCircleOutline
+    else -> Icons.Outlined.Star
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -89,137 +129,180 @@ fun ServicesScreen(nav: NavHostController) {
     var tab by rememberSaveable { mutableStateOf(0) }
     var editService by remember { mutableStateOf<ServiceItem?>(null) }
     var editPackage by remember { mutableStateOf<ServicePackage?>(null) }
+    val services = remember(data.services) { data.services.filterNot { it.isAddOn } }
+    val addOns = remember(data.services) { data.services.filter { it.isAddOn }.sortedWith(compareBy({ it.sortOrder }, { it.name.lowercase() })) }
+    val nextOrder = (data.services.maxOfOrNull { it.sortOrder } ?: 0) + 1
 
-    val grouped = remember(data.services) {
+    val grouped = remember(services) {
         val order = SERVICE_CATEGORIES
-        data.services.groupBy { it.category }
+        services.groupBy { it.category }
             .toList()
             .sortedBy { (cat, _) -> order.indexOf(cat).let { if (it < 0) order.size else it } }
             .map { (cat, list) -> cat to list.sortedWith(compareBy({ it.sortOrder }, { it.name.lowercase() })) }
     }
+    val newService = { ServiceItem(id = "", name = "", sortOrder = nextOrder) }
+    val newAddOn = { ServiceItem(id = "", name = "", category = ADD_ONS, sortOrder = nextOrder, isAddOn = true) }
+    val newPackage = { ServicePackage(id = "", name = "") }
+    val listPad = PaddingValues(start = Studio.space.gutter, end = Studio.space.gutter, top = Studio.space.xs, bottom = Studio.space.listBottom)
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             Column {
-                BackTopBar("Services & packages", onBack = { nav.popBackStack() })
+                BackTopBar("Services & add-ons", onBack = { nav.popBackStack() })
                 PrimaryTabRow(selectedTabIndex = tab, containerColor = MaterialTheme.colorScheme.background) {
-                    Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("Services ${data.services.size}") })
-                    Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("Packages ${data.packages.size}") })
+                    Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("Services ${services.size}") })
+                    Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("Add-ons ${addOns.size}") })
+                    Tab(selected = tab == 2, onClick = { tab = 2 }, text = { Text("Packages ${data.packages.size}") })
                 }
             }
         },
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = {
-                    if (tab == 0) editService = ServiceItem(id = "", name = "", sortOrder = (data.services.maxOfOrNull { it.sortOrder } ?: 0) + 1)
-                    else editPackage = ServicePackage(id = "", name = "")
+                    when (tab) {
+                        0 -> editService = newService()
+                        1 -> editService = newAddOn()
+                        else -> editPackage = newPackage()
+                    }
                 },
                 icon = { Icon(Icons.Outlined.Add, null) },
-                text = { Text(if (tab == 0) "Add service" else "Add package") },
+                text = { Text(when (tab) { 0 -> "Add service"; 1 -> "Add add-on"; else -> "Add package" }) },
                 containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary,
             )
         },
     ) { pad ->
-        if (tab == 0) {
-            if (data.services.isEmpty()) {
-                Column(Modifier.fillMaxSize().padding(pad), verticalArrangement = Arrangement.Center) {
-                    EmptyState(Icons.Outlined.Spa, "No services yet", "Add the services you offer with their usual price — they show up when you build bills.") {
-                        Button(onClick = { editService = ServiceItem(id = "", name = "") }) { Text("Add a service") }
-                    }
-                }
-            } else {
-                LazyColumn(
-                    Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = pad.calculateTopPadding() + 8.dp, bottom = pad.calculateBottomPadding() + 112.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    grouped.forEach { (cat, list) ->
-                        item(key = "cat-$cat") {
-                            Row(Modifier.padding(start = 4.dp, top = 10.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text(cat, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
-                                Spacer(Modifier.width(8.dp))
-                                Text("${list.size}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Box(Modifier.fillMaxSize().padding(top = pad.calculateTopPadding()), contentAlignment = Alignment.TopCenter) {
+            val listMod = Modifier.widthIn(max = Studio.space.maxContent).fillMaxWidth()
+            when (tab) {
+                0 -> if (services.isEmpty()) {
+                    IllustratedEmpty(
+                        Icons.Outlined.Spa, Accents.sindoor, "No services yet",
+                        "Add the services you offer with their usual price. They show up when you build bills.",
+                        Modifier.padding(top = Studio.space.xxl),
+                    ) { Button(onClick = { editService = newService() }, modifier = Modifier.heightIn(min = Studio.space.touch)) { Text("Add service") } }
+                } else {
+                    LazyColumn(listMod, contentPadding = listPad, verticalArrangement = Arrangement.spacedBy(Studio.space.xs)) {
+                        var idx = 0
+                        grouped.forEach { (cat, list) ->
+                            item(key = "cat-$cat") { CategoryHeader(cat, list.size) }
+                            list.forEach { s ->
+                                val i = idx++
+                                item(key = s.id) {
+                                    ServiceRow(s, Modifier.staggerIn(i, s.id), onClick = { editService = s }, onToggle = { repo.upsertService(s.copy(active = it)) })
+                                }
                             }
                         }
-                        items(list, key = { it.id }) { s ->
-                            ServiceRow(s, onClick = { editService = s }, onToggle = { repo.upsertService(s.copy(active = it)) })
+                    }
+                }
+                1 -> if (addOns.isEmpty()) {
+                    IllustratedEmpty(
+                        Icons.Outlined.AddCircleOutline, Accents.plum, "No add-ons yet",
+                        "Add extras like travel, early-morning start or lashes. They show as one-tap chips on bills.",
+                        Modifier.padding(top = Studio.space.xxl),
+                    ) { Button(onClick = { editService = newAddOn() }, modifier = Modifier.heightIn(min = Studio.space.touch)) { Text("Add add-on") } }
+                } else {
+                    LazyColumn(listMod, contentPadding = listPad, verticalArrangement = Arrangement.spacedBy(Studio.space.xs)) {
+                        item(key = "addon-intro") {
+                            Row(Modifier.padding(vertical = Studio.space.xs, horizontal = Studio.space.xxs), verticalAlignment = Alignment.CenterVertically) {
+                                AccentTile(Icons.Outlined.TouchApp, Accents.plum, size = Studio.size.chip)
+                                Spacer(Modifier.width(Studio.space.sm))
+                                Text("Shown as one-tap chips on bills, so extras are never forgotten.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                        addOns.forEachIndexed { i, s ->
+                            item(key = s.id) {
+                                ServiceRow(s, Modifier.staggerIn(i, s.id), onClick = { editService = s }, onToggle = { repo.upsertService(s.copy(active = it)) })
+                            }
                         }
                     }
                 }
-            }
-        } else {
-            if (data.packages.isEmpty()) {
-                Column(Modifier.fillMaxSize().padding(pad), verticalArrangement = Arrangement.Center) {
-                    EmptyState(Icons.Outlined.Inventory2, "No packages yet", "Bundle services (e.g. Bridal makeup + hair + draping) at a special price.") {
-                        Button(onClick = { editPackage = ServicePackage(id = "", name = "") }) { Text("Create a package") }
+                else -> if (data.packages.isEmpty()) {
+                    IllustratedEmpty(
+                        Icons.Outlined.Inventory2, Accents.peacock, "No packages yet",
+                        "Bundle services, like bridal makeup with hair and draping, at a special price.",
+                        Modifier.padding(top = Studio.space.xxl),
+                    ) { Button(onClick = { editPackage = newPackage() }, modifier = Modifier.heightIn(min = Studio.space.touch)) { Text("Add package") } }
+                } else {
+                    val byId = data.services.associateBy { it.id }
+                    LazyColumn(listMod, contentPadding = listPad, verticalArrangement = Arrangement.spacedBy(Studio.space.sm)) {
+                        itemsIndexed(data.packages, key = { _, p -> p.id }) { i, p -> PackageCard(p, byId, Modifier.staggerIn(i, p.id)) { editPackage = p } }
                     }
-                }
-            } else {
-                val byId = data.services.associateBy { it.id }
-                LazyColumn(
-                    Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = pad.calculateTopPadding() + 12.dp, bottom = pad.calculateBottomPadding() + 112.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    items(data.packages, key = { it.id }) { p -> PackageCard(p, byId) { editPackage = p } }
                 }
             }
         }
     }
 
-    editService?.let { s -> ServiceSheet(s, onDismiss = { editService = null }) }
+    editService?.let { s -> ServiceSheet(s, categoryOptions(data.services), onDismiss = { editService = null }) }
     editPackage?.let { p -> PackageSheet(p, data.services, onDismiss = { editPackage = null }) }
 }
 
 @Composable
-private fun ServiceRow(s: ServiceItem, onClick: () -> Unit, onToggle: (Boolean) -> Unit) {
-    Surface(
-        onClick = onClick, shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), modifier = Modifier.fillMaxWidth(),
+private fun CategoryHeader(cat: String, count: Int) {
+    val accent = Accents.category(cat)
+    Row(
+        Modifier.fillMaxWidth().padding(top = Studio.space.md, bottom = Studio.space.xxs),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        AccentTile(categoryIcon(cat), accent, size = Studio.size.chip)
+        Spacer(Modifier.width(Studio.space.sm))
+        Text(cat, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f).semantics { heading() })
+        CountBadge(count.toString(), accent)
+    }
+}
+
+@Composable
+private fun ServiceRow(s: ServiceItem, modifier: Modifier = Modifier, onClick: () -> Unit, onToggle: (Boolean) -> Unit) {
+    val accent = Accents.category(s.category)
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    WhiteCard(modifier, onClick = onClick, onClickLabel = "Edit ${s.name}") {
+        Row(
+            Modifier.heightIn(min = Studio.size.rowMin).padding(start = Studio.space.md, end = Studio.space.xs, top = Studio.space.sm, bottom = Studio.space.sm),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            AccentTile(categoryIcon(s.category), accent)
+            Spacer(Modifier.width(Studio.space.sm))
             Column(Modifier.weight(1f)) {
+                Text(s.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis, color = if (s.active) MaterialTheme.colorScheme.onSurface else muted)
                 Text(
-                    s.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    color = if (s.active) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                    Money.format(s.ratePaise), style = Studio.type.moneyS,
+                    color = if (s.active) accent.fg() else muted,
                 )
                 val sub = listOfNotNull(durationText(s.durationMin), if (!s.active) "Hidden from bills" else null, s.description.ifBlank { null }).joinToString(" · ")
-                if (sub.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (s.durationMin != null) { Icon(Icons.Outlined.Schedule, null, modifier = Modifier.size(13.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant); Spacer(Modifier.width(4.dp)) }
-                    Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
+                if (sub.isNotBlank()) Text(sub, style = MaterialTheme.typography.bodySmall, color = muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
-            Spacer(Modifier.width(8.dp))
-            MoneyText(s.ratePaise, style = MaterialTheme.typography.titleSmall, color = if (s.active) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.width(8.dp))
-            Switch(checked = s.active, onCheckedChange = onToggle)
+            Spacer(Modifier.width(Studio.space.xs))
+            Switch(
+                checked = s.active, onCheckedChange = onToggle,
+                modifier = Modifier.semantics { contentDescription = if (s.active) "Shown on bills: ${s.name}" else "Hidden from bills: ${s.name}" },
+            )
         }
     }
 }
 
 @Composable
-private fun PackageCard(p: ServicePackage, byId: Map<String, ServiceItem>, onClick: () -> Unit) {
+private fun PackageCard(p: ServicePackage, byId: Map<String, ServiceItem>, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val sum = p.components.sumOf { c -> (byId[c.serviceId]?.ratePaise ?: 0L) * c.qty }
-    Surface(
-        onClick = onClick, shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(Modifier.padding(16.dp)) {
+    WhiteCard(modifier, onClick = onClick, onClickLabel = "Edit ${p.name}") {
+        Column(Modifier.padding(Studio.space.md)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(p.name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                MoneyText(p.ratePaise, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                AccentTile(Icons.Outlined.Inventory2, Accents.peacock)
+                Spacer(Modifier.width(Studio.space.sm))
+                Text(p.name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.width(Studio.space.xs))
+                Text(Money.format(p.ratePaise), style = Studio.type.figureM, color = Accents.peacock.fg(), maxLines = 1)
             }
-            if (p.description.isNotBlank()) Text(p.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (p.description.isNotBlank()) Text(p.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = Studio.space.xs))
             if (p.components.isNotEmpty()) {
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(Studio.space.xs))
                 Text(
                     p.components.joinToString(" · ") { c -> (byId[c.serviceId]?.name ?: "Removed service") + if (c.qty > 1) " ×${c.qty}" else "" },
                     style = MaterialTheme.typography.bodySmall, maxLines = 3, overflow = TextOverflow.Ellipsis,
                 )
             }
             if (sum > p.ratePaise && p.ratePaise > 0) {
-                Spacer(Modifier.height(8.dp))
-                Text("Client saves ${Money.format(sum - p.ratePaise)} vs ${Money.format(sum)} separately", style = MaterialTheme.typography.labelMedium, color = Success)
+                Spacer(Modifier.height(Studio.space.xs))
+                CountBadge("Client saves ${Money.format(sum - p.ratePaise)}", Accents.mehendi)
             }
         }
     }
@@ -229,7 +312,7 @@ private fun PackageCard(p: ServicePackage, byId: Map<String, ServiceItem>, onCli
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ServiceSheet(initial: ServiceItem, onDismiss: () -> Unit) {
+private fun ServiceSheet(initial: ServiceItem, categories: List<String>, onDismiss: () -> Unit) {
     val repo = LocalRepo.current
     val context = LocalContext.current
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -239,45 +322,63 @@ private fun ServiceSheet(initial: ServiceItem, onDismiss: () -> Unit) {
     var price by remember { mutableStateOf(initial.ratePaise) }
     var duration by remember { mutableStateOf(initial.durationMin?.toString().orEmpty()) }
     var desc by remember { mutableStateOf(initial.description) }
+    var addOn by remember { mutableStateOf(initial.isAddOn) }
     var nameErr by remember { mutableStateOf<String?>(null) }
     var durErr by remember { mutableStateOf<String?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet, containerColor = MaterialTheme.colorScheme.surfaceContainerLowest) {
-        Column(Modifier.padding(horizontal = 20.dp).imePadding().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 16.dp)) {
+        Column(Modifier.padding(horizontal = Studio.space.lg).imePadding().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = Studio.space.md)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(if (isNew) "New service" else "Edit service", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                if (!isNew) IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Outlined.DeleteOutline, "Delete", tint = MaterialTheme.colorScheme.error) }
+                Text(
+                    when { isNew && addOn -> "New add-on"; isNew -> "New service"; addOn -> "Edit add-on"; else -> "Edit service" },
+                    style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f),
+                )
+                if (!isNew) IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Outlined.DeleteOutline, "Delete ${initial.name}", tint = MaterialTheme.colorScheme.error) }
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(Studio.space.sm))
             Field(name, { name = it; nameErr = null }, "Service name *", error = nameErr, placeholder = "e.g. HD Bridal Makeup")
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(Studio.space.sm))
             Text("Category", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.height(6.dp))
-            ChoiceChips(SERVICE_CATEGORIES, category, { it }, { category = it })
-            Spacer(Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Spacer(Modifier.height(Studio.space.xxs))
+            ChoiceChips(categories, category, { it }, { category = it })
+            Spacer(Modifier.height(Studio.space.sm))
+            Row(horizontalArrangement = Arrangement.spacedBy(Studio.space.xs)) {
                 MoneyField(price, { price = it }, "Price", Modifier.weight(1f))
                 Field(duration, { duration = it.filter(Char::isDigit).take(4); durErr = null }, "Duration", Modifier.weight(1f), keyboard = KeyboardType.Number, suffix = "min", error = durErr)
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(Studio.space.sm))
             Field(desc, { desc = it }, "Description (optional)", singleLine = false, minLines = 2)
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(Studio.space.xs))
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = Studio.space.touch)
+                    .toggleable(value = addOn, role = Role.Switch, onValueChange = { addOn = it }),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                AccentTile(Icons.Outlined.AddCircleOutline, Accents.plum)
+                Spacer(Modifier.width(Studio.space.sm))
+                Column(Modifier.weight(1f)) {
+                    Text("Add-on", style = MaterialTheme.typography.titleMedium)
+                    Text("Shown as a one-tap chip on bills", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Switch(checked = addOn, onCheckedChange = null)
+            }
+            Spacer(Modifier.height(Studio.space.lg))
             Button(
                 onClick = {
-                    nameErr = if (name.isBlank()) "Give the service a name" else null
+                    nameErr = if (name.isBlank()) "Give it a name, like \"Travel\" or \"HD makeup\"" else null
                     val d = duration.toIntOrNull()
                     durErr = if (duration.isNotBlank() && (d == null || d !in 1..1440)) "1 to 1440 minutes" else null
                     if (nameErr == null && durErr == null) {
                         repo.upsertService(
-                            initial.copy(id = initial.id.ifEmpty { newId() }, name = name.trim(), category = category, ratePaise = price, durationMin = d, description = desc.trim()),
+                            initial.copy(id = initial.id.ifEmpty { newId() }, name = name.trim(), category = category, ratePaise = price, durationMin = d, description = desc.trim(), isAddOn = addOn),
                         )
-                        context.toast(if (isNew) "Service added" else "Service updated")
+                        context.toast(if (addOn) (if (isNew) "Add-on added" else "Add-on saved") else (if (isNew) "Service added" else "Service saved"))
                         onDismiss()
                     }
                 },
-                modifier = Modifier.fillMaxWidth().height(50.dp),
-            ) { Text(if (isNew) "Add service" else "Save changes") }
+                modifier = Modifier.fillMaxWidth().heightIn(min = Studio.space.touch),
+            ) { Text(if (isNew) (if (addOn) "Add add-on" else "Add service") else "Save changes") }
         }
     }
     if (confirmDelete) {
@@ -309,46 +410,46 @@ private fun PackageSheet(initial: ServicePackage, services: List<ServiceItem>, o
     val sorted = remember(services) { services.sortedWith(compareBy({ SERVICE_CATEGORIES.indexOf(it.category) }, { it.sortOrder })) }
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet, containerColor = MaterialTheme.colorScheme.surfaceContainerLowest) {
-        Column(Modifier.padding(horizontal = 20.dp).imePadding().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 16.dp)) {
+        Column(Modifier.padding(horizontal = Studio.space.lg).imePadding().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = Studio.space.md)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(if (isNew) "New package" else "Edit package", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                if (!isNew) IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Outlined.DeleteOutline, "Delete", tint = MaterialTheme.colorScheme.error) }
+                Text(if (isNew) "New package" else "Edit package", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
+                if (!isNew) IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Outlined.DeleteOutline, "Delete ${initial.name}", tint = MaterialTheme.colorScheme.error) }
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(Studio.space.sm))
             Field(name, { name = it; nameErr = null }, "Package name *", error = nameErr, placeholder = "e.g. Bridal Glam Package")
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(Studio.space.xs))
             MoneyField(price, { price = it }, "Package price")
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(Studio.space.xs))
             Field(desc, { desc = it }, "Description (optional)", singleLine = false, minLines = 2)
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(Studio.space.md))
             Text("Included services", style = MaterialTheme.typography.titleSmall)
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(Studio.space.xxs))
             if (services.isEmpty()) {
                 Text("Add services first to build a package.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             sorted.forEachIndexed { i, s ->
                 if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
                 val q = qty[s.id] ?: 0
-                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().padding(vertical = Studio.space.xxs), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(s.name, style = MaterialTheme.typography.bodyMedium, color = if (q > 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(Money.format(s.ratePaise), style = MaterialTheme.typography.bodySmall.merge(MoneyStyle), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    IconButton(onClick = { if (q <= 1) qty.remove(s.id) else qty[s.id] = q - 1 }, enabled = q > 0) { Icon(Icons.Outlined.Remove, "Less") }
-                    Text(q.toString(), style = MaterialTheme.typography.titleSmall.merge(MoneyStyle), textAlign = TextAlign.Center, modifier = Modifier.widthIn(min = 24.dp),
+                    IconButton(onClick = { if (q <= 1) qty.remove(s.id) else qty[s.id] = q - 1 }, enabled = q > 0) { Icon(Icons.Outlined.Remove, "One less ${s.name}") }
+                    Text(q.toString(), style = MaterialTheme.typography.titleSmall.merge(MoneyStyle), textAlign = TextAlign.Center, modifier = Modifier.widthIn(min = Studio.space.xl),
                         color = if (q > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
-                    IconButton(onClick = { qty[s.id] = (q + 1).coerceAtMost(99) }) { Icon(Icons.Outlined.Add, "More", tint = MaterialTheme.colorScheme.primary) }
+                    IconButton(onClick = { qty[s.id] = (q + 1).coerceAtMost(99) }) { Icon(Icons.Outlined.Add, "One more ${s.name}", tint = MaterialTheme.colorScheme.primary) }
                 }
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(Studio.space.sm))
             Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(14.dp)) {
+                Column(Modifier.padding(Studio.space.sm)) {
                     Row { Text("Services separately", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium); MoneyText(sum, style = MaterialTheme.typography.bodyMedium) }
                     Row { Text("Package price", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium); MoneyText(price, style = MaterialTheme.typography.bodyMedium) }
                     if (sum > 0 && price > 0) {
-                        Spacer(Modifier.height(4.dp))
+                        Spacer(Modifier.height(Studio.space.xxs))
                         when {
-                            sum > price -> Text("You save ${Money.format(sum - price)} (${((sum - price) * 100 / sum)}% off)", color = Success, style = MaterialTheme.typography.titleSmall)
+                            sum > price -> Text("You save ${Money.format(sum - price)} (${((sum - price) * 100 / sum)}% off)", color = Studio.colors.paid, style = MaterialTheme.typography.titleSmall)
                             sum < price -> Text("Package costs ${Money.format(price - sum)} more than the services separately", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                             else -> Text("Same as booking separately", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
@@ -358,7 +459,7 @@ private fun PackageSheet(initial: ServicePackage, services: List<ServiceItem>, o
                     }
                 }
             }
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(Studio.space.lg))
             Button(
                 onClick = {
                     nameErr = if (name.isBlank()) "Give the package a name" else null
@@ -373,7 +474,7 @@ private fun PackageSheet(initial: ServicePackage, services: List<ServiceItem>, o
                         }
                     }
                 },
-                modifier = Modifier.fillMaxWidth().height(50.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(min = Studio.space.touch),
             ) { Text(if (isNew) "Create package" else "Save changes") }
         }
     }

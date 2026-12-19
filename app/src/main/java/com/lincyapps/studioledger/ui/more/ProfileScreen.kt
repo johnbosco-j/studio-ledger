@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -69,12 +70,12 @@ import com.lincyapps.studioledger.data.BusinessProfile
 import com.lincyapps.studioledger.ui.LocalRepo
 import com.lincyapps.studioledger.ui.components.BackTopBar
 import com.lincyapps.studioledger.ui.components.Field
-import com.lincyapps.studioledger.ui.components.SectionCard
+import com.lincyapps.studioledger.ui.theme.Studio
 import kotlinx.coroutines.launch
 import java.io.File
 
 internal val ACCENT_SWATCHES: List<Pair<String, Long>> = listOf(
-    "Rose" to 0xFFB03A5B, "Teal" to 0xFF00796B, "Navy" to 0xFF1F3A5F, "Emerald" to 0xFF1E8E5A,
+    "Sindoor" to 0xFFA3153A, "Rose" to 0xFFB03A5B, "Teal" to 0xFF00796B, "Navy" to 0xFF1F3A5F, "Emerald" to 0xFF1E8E5A,
     "Gold" to 0xFFB8893A, "Charcoal" to 0xFF3A3F47, "Coral" to 0xFFE0674F, "Indigo" to 0xFF3F51B5,
 )
 
@@ -173,6 +174,7 @@ fun ProfileScreen(nav: NavHostController) {
     }
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             BackTopBar("Business profile", onBack = { nav.popBackStack() }, actions = {
                 TextButton(onClick = { save() }) { Text("Save") }
@@ -180,11 +182,10 @@ fun ProfileScreen(nav: NavHostController) {
         },
     ) { pad ->
         Column(
-            Modifier.fillMaxSize().padding(pad).imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            Modifier.fillMaxSize().padding(pad).imePadding().verticalScroll(rememberScrollState()).padding(horizontal = Studio.space.gutter).padding(bottom = Studio.space.xxl),
         ) {
-            SectionCard(title = "Brand") {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            TitledCard("Brand") {
+                Row(horizontalArrangement = Arrangement.spacedBy(Studio.space.sm)) {
                     ImagePickTile(
                         "Logo", logoPath, logoStamp, busyLogo, Icons.Outlined.AddPhotoAlternate, Modifier.weight(1f),
                         onPick = { pickLogo.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
@@ -202,17 +203,17 @@ fun ProfileScreen(nav: NavHostController) {
                         },
                     )
                 }
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(Studio.space.xs))
                 Text("Tip: a square logo and a signature on white paper look best on the PDF.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(Studio.space.sm))
                 Text("Accent colour (bills & PDF)", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.height(8.dp))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Spacer(Modifier.height(Studio.space.xs))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(Studio.space.sm), verticalArrangement = Arrangement.spacedBy(Studio.space.sm)) {
                     ACCENT_SWATCHES.forEach { (label, c) ->
                         val selected = accent == c
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Box(
-                                Modifier.size(40.dp).clip(CircleShape).background(Color(c))
+                                Modifier.size(Studio.size.avatar).clip(CircleShape).background(Color(c))
                                     .border(if (selected) 3.dp else 0.dp, if (selected) MaterialTheme.colorScheme.onSurface else Color.Transparent, CircleShape)
                                     .clickable { accent = c },
                                 contentAlignment = Alignment.Center,
@@ -223,32 +224,32 @@ fun ProfileScreen(nav: NavHostController) {
                 }
             }
 
-            SectionCard(title = "Business") {
+            TitledCard("Business") {
                 Field(name, { name = it; errors = errors - "name" }, "Business name *", error = errors["name"])
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(Studio.space.xs))
                 Field(tagline, { tagline = it }, "Tagline", placeholder = "Bridal & party makeup artist")
-                Spacer(Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Spacer(Modifier.height(Studio.space.xs))
+                Row(horizontalArrangement = Arrangement.spacedBy(Studio.space.xs)) {
                     Field(owner, { owner = it }, "Owner name", Modifier.weight(1f))
                     Field(signer, { signer = it }, "Signed by", Modifier.weight(1f), placeholder = "Name under signature")
                 }
             }
 
-            SectionCard(title = "Contact") {
+            TitledCard("Contact") {
                 Field(phone, { phone = it.filter { c -> c.isDigit() || c == '+' || c == ' ' }.take(16); errors = errors - "phone" }, "Phone", keyboard = KeyboardType.Phone, leading = Icons.Outlined.Phone, error = errors["phone"])
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(Studio.space.xs))
                 Field(altPhone, { altPhone = it.filter { c -> c.isDigit() || c == '+' || c == ' ' }.take(16); errors = errors - "alt" }, "Alternate phone", keyboard = KeyboardType.Phone, error = errors["alt"])
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(Studio.space.xs))
                 Field(email, { email = it.trim(); errors = errors - "email" }, "Email", keyboard = KeyboardType.Email, leading = Icons.Outlined.Email, error = errors["email"])
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(Studio.space.xs))
                 Field(address, { address = it }, "Address", singleLine = false, minLines = 2, leading = Icons.Outlined.LocationOn)
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(Studio.space.xs))
                 Field(city, { city = it }, "City")
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(Studio.space.xs))
                 StateDropdown(stateCode, stateName) { code, n -> stateCode = code; stateName = n; errors = errors - "gstin" }
             }
 
-            SectionCard(title = "Tax & payments") {
+            TitledCard("Tax & payments") {
                 Field(
                     gstin,
                     { v ->
@@ -259,21 +260,22 @@ fun ProfileScreen(nav: NavHostController) {
                     "GSTIN (optional)", error = errors["gstin"], placeholder = "15 characters",
                     suffix = if (gstin.isNotEmpty()) "${gstin.length}/15" else null,
                 )
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(Studio.space.xs))
                 Field(upi, { upi = it.trim(); errors = errors - "upi" }, "UPI ID", placeholder = "yourname@okbank", error = errors["upi"], keyboard = KeyboardType.Email)
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(Studio.space.xs))
                 Field(bank, { bank = it }, "Bank details", singleLine = false, minLines = 3, leading = Icons.Outlined.AccountBalance, placeholder = "A/c name, A/c no., IFSC, branch")
             }
 
-            SectionCard(title = "Defaults on bills") {
+            TitledCard("Defaults on bills") {
                 Field(terms, { terms = it }, "Terms & conditions", singleLine = false, minLines = 4)
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(Studio.space.xs))
                 Field(quoteNotes, { quoteNotes = it }, "Default quotation notes", singleLine = false, minLines = 2, placeholder = "Inclusions, travel, what to keep ready…")
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(Studio.space.xs))
                 Field(footer, { footer = it }, "Footer note", placeholder = "Thank you for choosing us!")
             }
 
-            Button(onClick = { save() }, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text("Save profile") }
+            Spacer(Modifier.height(Studio.space.xl))
+            Button(onClick = { save() }, modifier = Modifier.fillMaxWidth().heightIn(min = Studio.space.touch)) { Text("Save profile") }
         }
     }
 }
@@ -293,10 +295,10 @@ private fun ImagePickTile(
             Box(contentAlignment = Alignment.Center) {
                 when {
                     busy -> CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 3.dp)
-                    bmp != null -> Image(bmp, label, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().background(Color.White).padding(8.dp))
+                    bmp != null -> Image(bmp, label, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().background(Color.White).padding(Studio.space.xs))
                     else -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
-                        Spacer(Modifier.height(4.dp))
+                        Spacer(Modifier.height(Studio.space.xxs))
                         Text("Add $label".lowercase().replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                     }
                 }
@@ -305,9 +307,9 @@ private fun ImagePickTile(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (path != null) {
-                Spacer(Modifier.width(4.dp))
+                Spacer(Modifier.width(Studio.space.xxs))
                 TextButton(onClick = onRemove) { Text("Remove", style = MaterialTheme.typography.labelMedium) }
-            } else Spacer(Modifier.height(40.dp))
+            } else Spacer(Modifier.height(Studio.space.xxxl))
         }
     }
 }

@@ -17,16 +17,18 @@ import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 
 /**
- * Backup (zip: data.json + brand/ images), restore and CSV export.
+ * Backup (zip: data.json + brand/ images + photos/ look photos), restore and CSV export.
  * All functions do blocking IO — call them from Dispatchers.IO.
  */
 object BackupManager {
 
     private const val DATA_ENTRY = "data.json"
     private const val BRAND_DIR = "brand/"
+    private const val PHOTOS_DIR = "photos/"
+    private const val STAGING_DIR = "photos_restore_staging"
     private const val MAX_ENTRY_BYTES = 50L * 1024 * 1024
 
-    data class BackupResult(val clients: Int, val bills: Int, val bookings: Int, val images: Int)
+    data class BackupResult(val clients: Int, val bills: Int, val bookings: Int, val images: Int, val photos: Int = 0)
 
     fun backupFileName(today: LocalDate = LocalDate.now()) = "StudioLedger_backup_" + today.format(DateTimeFormatter.BASIC_ISO_DATE) + ".zip"
     fun csvFileName(kind: String, today: LocalDate = LocalDate.now()) = "StudioLedger_${kind}_" + today.format(DateTimeFormatter.BASIC_ISO_DATE) + ".csv"
@@ -36,6 +38,7 @@ object BackupManager {
         val snapshot = repo.data.value
         val json = repo.json.encodeToString(AppData.serializer(), snapshot)
         var images = 0
+        var photos = 0
         val out = context.contentResolver.openOutputStream(uri, "wt") ?: context.contentResolver.openOutputStream(uri)
             ?: error("Couldn't open the file for writing")
         ZipOutputStream(out.buffered()).use { zip ->
@@ -48,8 +51,14 @@ object BackupManager {
                 zip.closeEntry()
                 images++
             }
+            repo.photosDir.listFiles()?.filter { it.isFile && !it.name.endsWith(".tmp") && !it.name.startsWith(".") }?.forEach { f ->
+                zip.putNextEntry(ZipEntry(PHOTOS_DIR + f.name))
+                f.inputStream().use { it.copyTo(zip) }
+                zip.closeEntry()
+                photos++
+            }
         }
-        return BackupResult(snapshot.clients.size, snapshot.bills.size, snapshot.bookings.size, images)
+        return BackupResult(snapshot.clients.size, snapshot.bills.size, snapshot.bookings.size, images, photos)
     }
 
     /**
@@ -60,6 +69,10 @@ object BackupManager {
         val cr = context.contentResolver
         var jsonText: String? = null
         val images = LinkedHashMap<String, ByteArray>()
+        // Photos can be many MB, so they stream to a staging folder instead of memory.
+        val staging = File(context.filesDir, STAGING_DIR)
+        staging.deleteRecursively()
+        var hasPhotos = false
 
         val input = BufferedInputStream(cr.openInputStream(uri) ?: error("Couldn't open the selected file"))
         input.use { ins ->
@@ -81,6 +94,14 @@ object BackupManager {
                                     val fileName = File(name).name
                                     if (fileName.isNotBlank() && !fileName.startsWith(".")) images[fileName] = readCapped(zip)
                                 }
+                                name.startsWith(PHOTOS_DIR) -> {
+                                    val fileName = File(name).name
+                                    if (fileName.isNotBlank() && !fileName.startsWith(".")) {
+                                        staging.mkdirs()
+                                        File(staging, fileName).outputStream().use { copyCapped(zip, it) }
+                                        hasPhotos = true
+                                    }
+                                }
                             }
                         }
                         zip.closeEntry()
@@ -92,9 +113,22 @@ object BackupManager {
             }
         }
 
-        val text = jsonText ?: error("This file isn't a Studio Ledger backup (data.json missing)")
+        val text = jsonText ?: run { staging.deleteRecursively(); error("This file isn't a Studio Ledger backup (data.json missing)") }
         val parsed = runCatching { repo.json.decodeFromString(AppData.serializer(), text) }
-            .getOrElse { throw IllegalStateException("The backup file is damaged or from an unknown app") }
+            .getOrElse { staging.deleteRecursively(); throw IllegalStateException("The backup file is damaged or from an unknown app") }
+
+        // Look photos: files from the backup replace local ones; local files the restored data no longer
+        // references are removed, and photo records whose file is missing are dropped.
+        val photosDir = repo.photosDir
+        if (hasPhotos) staging.listFiles()?.forEach { f ->
+            val dest = File(photosDir, f.name)
+            if (dest.exists()) dest.delete()
+            if (!f.renameTo(dest)) { f.copyTo(dest, overwrite = true); f.delete() }
+        }
+        staging.deleteRecursively()
+        val keep = parsed.photos.map { it.fileName }.toSet()
+        photosDir.listFiles()?.forEach { if (it.isFile && it.name !in keep) it.delete() }
+        val restoredPhotos = parsed.photos.filter { File(photosDir, it.fileName).exists() }
 
         // Replace brand images (the backup is the full truth: old images go too)
         val dir = repo.brandDir
@@ -106,9 +140,24 @@ object BackupManager {
             val f = File(dir, File(path).name)
             return if (f.exists()) f.absolutePath else null
         }
-        val fixed = parsed.copy(profile = parsed.profile.copy(logoPath = fix(parsed.profile.logoPath), signaturePath = fix(parsed.profile.signaturePath)))
+        val fixed = parsed.copy(
+            profile = parsed.profile.copy(logoPath = fix(parsed.profile.logoPath), signaturePath = fix(parsed.profile.signaturePath)),
+            photos = restoredPhotos,
+        )
         repo.importJson(repo.json.encodeToString(AppData.serializer(), fixed))
         return repo.data.value
+    }
+
+    private fun copyCapped(ins: java.io.InputStream, out: java.io.OutputStream) {
+        val buf = ByteArray(16 * 1024)
+        var total = 0L
+        while (true) {
+            val r = ins.read(buf)
+            if (r < 0) break
+            total += r
+            if (total > MAX_ENTRY_BYTES) error("A photo in the backup is too large")
+            out.write(buf, 0, r)
+        }
     }
 
     private fun readCapped(ins: java.io.InputStream): ByteArray {
@@ -185,6 +234,26 @@ object BackupManager {
                 w.write(row(
                     p.receiptNo.orEmpty(), date(p.date), b.number ?: "DRAFT", clients[b.clientId]?.name.orEmpty(), rupees(p.amountPaise),
                     p.method.label, p.upiApp.orEmpty(), p.reference, p.kind.label,
+                ))
+            }
+        }
+        return rows.size
+    }
+
+    /** Writes expenses.csv. Returns the number of rows written. */
+    fun writeExpensesCsv(context: Context, data: AppData, uri: Uri, range: LongRange? = null): Int {
+        val clients = data.clients.associateBy { it.id }
+        val bookings = data.bookings.associateBy { it.id }
+        val rows = data.expenses.filter { range == null || it.date in range }.sortedWith(compareBy({ it.date }, { it.createdAt }))
+        val out = context.contentResolver.openOutputStream(uri, "wt") ?: context.contentResolver.openOutputStream(uri) ?: error("Couldn't open the file for writing")
+        out.bufferedWriter(Charsets.UTF_8).use { w ->
+            w.write("\uFEFF")
+            w.write(row("date", "category", "amount", "method", "note", "bookingClient", "bookingTitle"))
+            rows.forEach { e ->
+                val b = e.bookingId?.let { bookings[it] }
+                w.write(row(
+                    date(e.date), e.category.label, rupees(e.amountPaise), e.method.label, e.note,
+                    b?.let { clients[it.clientId]?.name }.orEmpty(), b?.title.orEmpty(),
                 ))
             }
         }

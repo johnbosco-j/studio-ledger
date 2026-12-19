@@ -39,6 +39,7 @@ object Reminders {
     private const val AGENDA_CODE = 0x5A6E_0008
     private const val BACKUP_CODE = 0x5A6E_0010
     internal const val BACKUP_NOTIFICATION_ID = 0x5A6E_0011
+    internal const val AGENDA_NOTIFICATION_ID = 0x5A6E_0009
     private const val DAY_MS = 86_400_000L
     private const val MAX_ALARMS = 400
     private const val HORIZON_DAYS = 120L
@@ -92,7 +93,7 @@ object Reminders {
             val who = clients[b.clientId]?.name ?: "Client"
             b.events.forEach { e ->
                 val date = LocalDate.ofEpochDay(e.date)
-                val label = "${e.occasion} – $who"
+                val label = "${e.occasion.ifBlank { "Booking" }} – $who"
                 val detail = listOf(Dates.timeRange(e.startMin, e.endMin), e.venue).filter { it.isNotBlank() }.joinToString(" · ")
                     .ifBlank { Dates.day(e.date) }
 
@@ -170,7 +171,8 @@ object Reminders {
 
     private fun codeOf(eventId: String, kind: String): Int {
         val h = (eventId + "#" + kind).hashCode()
-        return if (h == AGENDA_CODE || h == BACKUP_CODE) h + 2 else h
+        // Also steer clear of the fixed notification ids so an event never replaces the agenda or backup notice.
+        return if (h == AGENDA_CODE || h == BACKUP_CODE || h == AGENDA_NOTIFICATION_ID || h == BACKUP_NOTIFICATION_ID) h + 4 else h
     }
 
     private fun cancel(ctx: Context, am: AlarmManager, action: String, code: Int) {
@@ -224,9 +226,11 @@ class ReminderReceiver : BroadcastReceiver() {
         if (intent.action == Reminders.ACTION_BACKUP) {
             if (Reminders.backupDue(data)) {
                 val last = data.settings.lastBackupAt
-                val text = if (last <= 0L) "You haven't made a backup yet. Save a copy to Drive or another phone."
-                else "Last backup ${(System.currentTimeMillis() - last) / 86_400_000L} days ago. Save a fresh copy."
-                Reminders.post(context, Reminders.BACKUP_NOTIFICATION_ID, "Back up your data — it lives only on this phone", text, channel = Reminders.BACKUP_CHANNEL)
+                val days = ((System.currentTimeMillis() - last) / 86_400_000L).coerceAtLeast(0)
+                val ago = when (days) { 0L -> "today"; 1L -> "1 day ago"; else -> "$days days ago" }
+                val text = if (last <= 0L) "Your data lives only on this phone. Save a copy to Drive or another phone."
+                else "Last backup $ago. Your data lives only on this phone, so save a fresh copy."
+                Reminders.post(context, Reminders.BACKUP_NOTIFICATION_ID, "Back up your data", text, channel = Reminders.BACKUP_CHANNEL)
                 Reminders.scheduleBackup(context, data, afterNag = true)
             } else {
                 Reminders.scheduleBackup(context, data)
@@ -250,11 +254,11 @@ class ReminderReceiver : BroadcastReceiver() {
                 if (items.isEmpty()) return
                 val lines = items.map { (b, e) ->
                     val t = Dates.time(e.startMin).ifBlank { "Any time" }
-                    "$t  ${e.occasion} – ${clients[b.clientId]?.name ?: "Client"}" + if (e.venue.isNotBlank()) " · ${e.venue}" else ""
+                    "$t  ${e.occasion.ifBlank { "Booking" }} – ${clients[b.clientId]?.name ?: "Client"}" + if (e.venue.isNotBlank()) " · ${e.venue}" else ""
                 }
                 val n = items.size
                 Reminders.post(
-                    context, 0x5A6E_0009,
+                    context, Reminders.AGENDA_NOTIFICATION_ID,
                     "Today: $n booking" + if (n > 1) "s" else "",
                     lines.first() + if (n > 1) " and ${n - 1} more" else "",
                     lines,

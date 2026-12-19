@@ -47,6 +47,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import com.lincyapps.studioledger.data.AdvanceOutcome
 import com.lincyapps.studioledger.data.BookingEvent
@@ -86,14 +88,14 @@ internal fun CancelBookingSheet(paidPaise: Long, hasInvoice: Boolean, onDismiss:
             Row(verticalAlignment = Alignment.CenterVertically) {
                 AccentTile(Icons.Outlined.Block, Accents.sindoor)
                 Spacer(Modifier.width(Studio.space.sm))
-                Text("Cancel booking", style = MaterialTheme.typography.headlineSmall)
+                Text("Cancel booking", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f).semantics { heading() })
             }
             Text(
                 "The dates are freed and reminders stop. The record stays, so you can restore it later.",
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Field(reason, { reason = it; error = null }, "Reason", singleLine = false, minLines = 2, placeholder = "e.g. Wedding postponed")
-            Text("Advance", style = MaterialTheme.typography.titleSmall)
+            Text("Advance", style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
             if (paidPaise > 0) {
                 Text("Paid so far: ${Money.format(paidPaise)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -139,7 +141,7 @@ internal fun MoveDateDialog(event: BookingEvent, onDismiss: () -> Unit, onConfir
         title = { Text("Change date") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(Studio.space.sm)) {
-                Text("${event.occasion} is on ${Dates.format(event.date)}.", style = MaterialTheme.typography.bodyMedium)
+                Text("${event.occasion.ifBlank { "This event" }} is on ${Dates.format(event.date)}.", style = MaterialTheme.typography.bodyMedium)
                 DateField(day, { day = it }, "New date")
                 Field(reason, { reason = it }, "Reason (optional)", placeholder = "e.g. Muhurat changed")
             }
@@ -177,8 +179,8 @@ internal fun MessageSheet(
                 verticalArrangement = Arrangement.spacedBy(Studio.space.sm),
             ) {
                 if (p == null) {
-                    Text("Send message", style = MaterialTheme.typography.headlineSmall)
-                    Text("To $clientName. Pick a message to preview it.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Send message", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
+                    Text("To ${clientName.ifBlank { "this client" }}. Pick a message to preview it.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (choices.none { !it.auto }) {
                         IllustratedEmpty(
                             Icons.Outlined.Forum, Accents.peacock, "No saved messages", "Save the messages you send often, like reminders and thank-yous.",
@@ -210,7 +212,7 @@ internal fun MessageSheet(
                     }
                 } else {
                     var text by remember(p.id) { mutableStateOf(p.text) }
-                    Text(p.title, style = MaterialTheme.typography.headlineSmall)
+                    Text(p.title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
                     Text("Check the message, change anything you need, then send.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Field(text, { text = it }, "Message", singleLine = false, minLines = 5)
                     if (!hasPhone) {

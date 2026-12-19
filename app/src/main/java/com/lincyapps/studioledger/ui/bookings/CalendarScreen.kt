@@ -35,6 +35,8 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
@@ -158,11 +160,11 @@ fun CalendarScreen(nav: NavHostController) {
             item(key = "month") {
                 WhiteCard(Modifier.padding(horizontal = gutter, vertical = Studio.space.xxs).staggerIn(0, "month"), padding = Studio.space.xs) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = { scope.launch { pager.animateScrollToPage((pager.currentPage - 1).coerceAtLeast(0)) } }) {
+                        IconButton(onClick = { scope.launch { pager.animateScrollToPage((pager.currentPage - 1).coerceAtLeast(0)) } }, modifier = Modifier.size(Studio.space.touch)) {
                             Icon(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, "Previous month")
                         }
                         MonthTitle(visibleMonth, Modifier.weight(1f))
-                        IconButton(onClick = { scope.launch { pager.animateScrollToPage((pager.currentPage + 1).coerceAtMost(PAGE_COUNT - 1)) } }) {
+                        IconButton(onClick = { scope.launch { pager.animateScrollToPage((pager.currentPage + 1).coerceAtMost(PAGE_COUNT - 1)) } }, modifier = Modifier.size(Studio.space.touch)) {
                             Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, "Next month")
                         }
                     }
@@ -286,7 +288,10 @@ fun CalendarScreen(nav: NavHostController) {
     }
 }
 
-/** "December" in Gloock with the year beside it; slides left/right as the month changes. */
+/**
+ * Month header: the year sits above as a small label and the month name shrinks to fit on one line,
+ * so "December 2026" never splits across lines at 320 dp or large font sizes. Slides as the month changes.
+ */
 @Composable
 private fun MonthTitle(month: YearMonth, modifier: Modifier) {
     val reduce = reducedMotion()
@@ -302,10 +307,23 @@ private fun MonthTitle(month: YearMonth, modifier: Modifier) {
         },
         label = "month",
     ) { m ->
-        Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { heading() }, horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.Bottom) {
-            Text(m.format(monthFmt), style = MaterialTheme.typography.headlineMedium, maxLines = 1)
-            Spacer(Modifier.width(Studio.space.xs))
-            Text(m.year.toString(), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = Studio.space.xxs))
+        val name = m.format(monthFmt)
+        Column(
+            Modifier.fillMaxWidth().semantics(mergeDescendants = true) { heading(); contentDescription = "$name ${m.year}" },
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            BasicText(
+                m.year.toString(),
+                style = MaterialTheme.typography.labelLarge.copy(color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center),
+                maxLines = 1, softWrap = false,
+                autoSize = TextAutoSize.StepBased(minFontSize = MaterialTheme.typography.labelSmall.fontSize, maxFontSize = MaterialTheme.typography.labelLarge.fontSize),
+            )
+            BasicText(
+                name,
+                style = MaterialTheme.typography.headlineMedium.copy(color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center),
+                maxLines = 1, softWrap = false,
+                autoSize = TextAutoSize.StepBased(minFontSize = MaterialTheme.typography.titleSmall.fontSize, maxFontSize = MaterialTheme.typography.headlineMedium.fontSize),
+            )
         }
     }
 }
@@ -378,12 +396,16 @@ private fun DayCell(day: Long, inMonth: Boolean, isToday: Boolean, isSelected: B
             if (isToday && !isSelected) {
                 Box(Modifier.matchParentSize().border(Studio.size.statusBar * 0.7f, ring, CircleShape))
             }
-            Text(
+            // Auto-sizes so two-digit dates fit a 40 dp cell at 200% font scale instead of clipping.
+            BasicText(
                 date.dayOfMonth.toString(),
-                color = if (isToday && !isSelected) todayInk else fg,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = if (isToday || isSelected || items.isNotEmpty()) FontWeight.Bold else FontWeight.Normal,
+                style = MaterialTheme.typography.titleSmall.copy(
+                    color = if (isToday && !isSelected) todayInk else fg,
+                    fontWeight = if (isToday || isSelected || items.isNotEmpty()) FontWeight.Bold else FontWeight.Normal,
+                    textAlign = TextAlign.Center,
+                ),
                 maxLines = 1, softWrap = false,
+                autoSize = TextAutoSize.StepBased(minFontSize = MaterialTheme.typography.labelSmall.fontSize, maxFontSize = MaterialTheme.typography.titleSmall.fontSize),
                 modifier = Modifier.padding(horizontal = Studio.space.xxs),
             )
         }
@@ -394,11 +416,12 @@ private fun DayCell(day: Long, inMonth: Boolean, isToday: Boolean, isSelected: B
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val dim = if (inMonth) 1f else 0.4f
-            items.take(3).forEach {
+            val shown = if (items.size > 3) 2 else items.size
+            items.take(shown).forEach {
                 val a = if (it.booking.status == BookingStatus.CANCELLED) 0.35f else 1f
                 StatusDot(Accents.occasion(it.event.occasion).fg().copy(alpha = a * dim), Studio.space.xs * 0.75f)
             }
-            if (items.size > 3) Text("+${items.size - 3}", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant, maxLines = 1)
+            if (items.size > shown) Text("+${items.size - shown}", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant, maxLines = 1, softWrap = false)
         }
     }
 }

@@ -1,5 +1,18 @@
 package com.lincyapps.studioledger.ui.bookings
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.TextUnit
+import com.lincyapps.studioledger.domain.Money
+import com.lincyapps.studioledger.ui.components.reducedMotion
+import com.lincyapps.studioledger.ui.theme.MoneyStyle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,9 +28,10 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.outlined.Call
@@ -40,6 +54,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.sp
 import com.lincyapps.studioledger.data.BookingStatus
 import com.lincyapps.studioledger.data.ExpenseCategory
 import com.lincyapps.studioledger.domain.Dates
@@ -76,17 +91,20 @@ internal fun WhiteCard(modifier: Modifier = Modifier, padding: Dp = Studio.space
     )
 }
 
-/** Gloock section title with optional meta and action, like Home. */
+/**
+ * Gloock section title with optional meta and action, like Home. Title and meta stack in a column so
+ * neither is squeezed to an ellipsis by the action at 320 dp / 200% font scale.
+ */
 @Composable
 internal fun SectionTitle(title: String, modifier: Modifier = Modifier, meta: String? = null, action: String? = null, onAction: () -> Unit = {}) {
     Row(modifier.fillMaxWidth().heightIn(min = Studio.space.touch), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
-        if (meta != null) {
-            Spacer(Modifier.width(Studio.space.xs))
-            Text(meta, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
+            if (meta != null) {
+                Text(meta, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
-        Spacer(Modifier.weight(1f))
-        if (action != null) TextButton(onClick = onAction) { Text(action) }
+        if (action != null) TextButton(onClick = onAction, modifier = Modifier.heightIn(min = Studio.space.touch)) { Text(action, maxLines = 1) }
     }
 }
 
@@ -125,15 +143,31 @@ internal fun AgendaCard(item: AgendaItem, onClick: () -> Unit, modifier: Modifie
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
-            Modifier.widthIn(min = Studio.size.timeColumn + Studio.space.md).fillMaxHeight().background(accent.bg()),
+            Modifier.width(Studio.size.timeColumn + Studio.space.md).fillMaxHeight().background(accent.bg()),
             contentAlignment = Alignment.Center,
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = Studio.space.xs, vertical = Studio.space.sm)) {
                 if (showDate) {
-                    Text(Dates.short(e.date), style = MaterialTheme.typography.labelSmall, color = accent.fg(), textAlign = TextAlign.Center)
+                    BasicText(
+                        Dates.short(e.date),
+                        style = MaterialTheme.typography.labelSmall.copy(color = accent.fg(), textAlign = TextAlign.Center),
+                        maxLines = 1, softWrap = false,
+                        autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = MaterialTheme.typography.labelSmall.fontSize),
+                    )
                 }
-                Text(time.substringBefore(" ").ifBlank { "All" }, style = Studio.type.figureM, color = accent.fg(), maxLines = 1)
-                Text(time.substringAfter(" ", "").ifBlank { "day" }, style = MaterialTheme.typography.labelSmall, color = accent.fg())
+                // Auto-sizes so "10:30" never clips or wraps in the time block at 200% font scale.
+                BasicText(
+                    time.substringBefore(" ").ifBlank { "All" },
+                    style = Studio.type.figureM.copy(color = accent.fg(), textAlign = TextAlign.Center),
+                    maxLines = 1, softWrap = false,
+                    autoSize = TextAutoSize.StepBased(minFontSize = MaterialTheme.typography.labelMedium.fontSize, maxFontSize = Studio.type.figureM.fontSize),
+                )
+                BasicText(
+                    time.substringAfter(" ", "").ifBlank { "day" },
+                    style = MaterialTheme.typography.labelSmall.copy(color = accent.fg(), textAlign = TextAlign.Center),
+                    maxLines = 1, softWrap = false,
+                    autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = MaterialTheme.typography.labelSmall.fontSize),
+                )
             }
         }
         Column(Modifier.weight(1f).padding(horizontal = Studio.space.sm, vertical = Studio.space.sm)) {
@@ -166,5 +200,32 @@ internal fun AgendaCard(item: AgendaItem, onClick: () -> Unit, modifier: Modifie
                 }
             }
         }
+    }
+}
+
+/**
+ * Live money total that shrinks to fit its width (₹99,99,99,999 at 320 dp / 200% font) instead of clipping,
+ * and slides when the value changes unless animations are off.
+ */
+@Composable
+internal fun FitMoney(paise: Long, style: TextStyle, color: Color, modifier: Modifier = Modifier, minSize: TextUnit = 14.sp, textAlign: TextAlign = TextAlign.Start) {
+    val reduce = reducedMotion()
+    AnimatedContent(
+        targetState = paise, modifier = modifier,
+        transitionSpec = {
+            if (reduce) EnterTransition.None togetherWith ExitTransition.None
+            else {
+                val up = targetState > initialState
+                (slideInVertically { if (up) it / 2 else -it / 2 } + fadeIn()) togetherWith (slideOutVertically { if (up) -it / 2 else it / 2 } + fadeOut())
+            }
+        },
+        label = "fitMoney",
+    ) { v ->
+        BasicText(
+            Money.format(v),
+            style = style.merge(MoneyStyle).copy(color = color, textAlign = textAlign),
+            maxLines = 1, softWrap = false,
+            autoSize = TextAutoSize.StepBased(minFontSize = minSize, maxFontSize = style.fontSize),
+        )
     }
 }

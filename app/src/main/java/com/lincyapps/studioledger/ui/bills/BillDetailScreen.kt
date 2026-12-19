@@ -9,6 +9,9 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.snap
+import androidx.compose.ui.semantics.heading
+import com.lincyapps.studioledger.ui.components.reducedMotion
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -233,7 +236,7 @@ fun BillDetailScreen(nav: NavHostController, billId: String) {
             busy = true
             val f = withContext(Dispatchers.IO) { runCatching { PdfGenerator.bill(ctx, repo.data.value, bill) }.getOrNull() }
             busy = false
-            if (f != null) action(f) else Toast.makeText(ctx, "Couldn't create the PDF. Please try again.", Toast.LENGTH_SHORT).show()
+            if (f != null) action(f) else Toast.makeText(ctx, "Couldn't make the PDF. Check free storage and try again.", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -243,7 +246,7 @@ fun BillDetailScreen(nav: NavHostController, billId: String) {
             val f = withContext(Dispatchers.IO) { runCatching { PdfGenerator.receipt(ctx, repo.data.value, b, p) }.getOrNull() }
             busy = false
             if (f != null) Share.sharePdf(ctx, f, caption = "Payment receipt ${p.receiptNo.orEmpty()} — ${Money.format(p.amountPaise)}")
-            else Toast.makeText(ctx, "Couldn't create the receipt. Please try again.", Toast.LENGTH_SHORT).show()
+            else Toast.makeText(ctx, "Couldn't make the receipt. Check free storage and try again.", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -258,7 +261,10 @@ fun BillDetailScreen(nav: NavHostController, billId: String) {
                 title = bill.number ?: "Draft",
                 onBack = { nav.popBackStack() },
                 actions = {
-                    if (busy) CircularProgressIndicator(Modifier.size(Studio.size.iconSmall), strokeWidth = Studio.size.statusBar)
+                    if (busy) CircularProgressIndicator(
+                        Modifier.size(Studio.size.iconSmall).semantics { contentDescription = "Making the PDF" },
+                        strokeWidth = Studio.size.statusBar,
+                    )
                     IconButton(onClick = { withPdf { Share.sharePdf(ctx, it, caption = shareCaption(data, bill, totals)) } }) { Icon(Icons.Outlined.Share, "Share PDF") }
                     Box {
                         IconButton(onClick = { menuOpen = true }) { Icon(Icons.Outlined.MoreVert, "More") }
@@ -308,7 +314,7 @@ fun BillDetailScreen(nav: NavHostController, billId: String) {
                             issueErrors = errs
                             if (errs.isEmpty()) {
                                 val issued = repo.issueBill(bill)
-                                burst = "Bill ${issued.number.orEmpty()} issued".replace("  ", " ")
+                                burst = "$kind ${issued.number.orEmpty()} issued".replace("  ", " ")
                             }
                         },
                         onFix = { nav.go(Routes.billEdit(billId = bill.id)) },
@@ -376,7 +382,7 @@ fun BillDetailScreen(nav: NavHostController, billId: String) {
                 item(key = "payments_header") {
                     BillSectionTitle(
                         "Payments", modifier = Modifier.padding(horizontal = Studio.space.xxs),
-                        meta = if (bill.payments.isNotEmpty()) "${bill.payments.size} · ${Money.format(totals.paidTotal)} net" else null,
+                        meta = if (bill.payments.isNotEmpty()) "${plural(bill.payments.size, "entry", "entries")} · ${Money.format(totals.paidTotal)} received" else null,
                     )
                 }
                 if (bill.payments.isEmpty()) {
@@ -428,12 +434,12 @@ fun BillDetailScreen(nav: NavHostController, billId: String) {
         Pending.Void -> ConfirmDialog(
             title = "Void ${bill.number ?: kind}?",
             text = "Voiding is permanent. The number is kept and the PDF shows a VOID watermark. Payments stay on record.",
-            confirm = "Void", destructive = true, onDismiss = { pending = null },
+            confirm = "Void ${kind.lowercase()}", destructive = true, onDismiss = { pending = null },
             onConfirm = { repo.voidBill(bill.id); scope.launch { snackbar.showSnackbar("$kind voided") } },
         )
         Pending.Delete -> ConfirmDialog(
-            title = "Delete this draft?", text = "The draft $kind will be removed. This cannot be undone.",
-            confirm = "Delete", destructive = true, onDismiss = { pending = null },
+            title = "Delete this draft?", text = "The draft ${kind.lowercase()} will be removed. This can't be undone.",
+            confirm = "Delete draft", destructive = true, onDismiss = { pending = null },
             onConfirm = {
                 leaving = true
                 repo.deleteDraft(bill.id)
@@ -444,7 +450,7 @@ fun BillDetailScreen(nav: NavHostController, billId: String) {
         Pending.Group -> ConfirmDialog(
             title = "Group similar items?",
             text = "Items with the same description and rate will be merged into one line with the quantities added up. Totals stay the same.",
-            confirm = "Group", onDismiss = { pending = null },
+            confirm = "Group items", onDismiss = { pending = null },
             onConfirm = {
                 val grouped = PdfGenerator.groupSimilarLines(bill)
                 if (grouped.lines.size == bill.lines.size) Toast.makeText(ctx, "No matching items to group", Toast.LENGTH_SHORT).show()
@@ -454,7 +460,7 @@ fun BillDetailScreen(nav: NavHostController, billId: String) {
         Pending.ConvertInvoice -> ConfirmDialog(
             title = "Convert to invoice?",
             text = "A new draft invoice will be created with the same client, items and discounts. This quotation will be marked as converted.",
-            confirm = "Convert", onDismiss = { pending = null },
+            confirm = "Make invoice", onDismiss = { pending = null },
             onConfirm = {
                 val newId = repo.convertQuoteToInvoice(bill.id)
                 if (newId != null) {
@@ -466,12 +472,12 @@ fun BillDetailScreen(nav: NavHostController, billId: String) {
         is Pending.DeletePayment -> if (pd.payment.amountPaise < 0) ConfirmDialog(
             title = "Delete this refund?",
             text = "The refund of ${Money.format(-pd.payment.amountPaise)} on ${Dates.format(pd.payment.date)} will be removed and the balance goes down again.",
-            confirm = "Delete", destructive = true, onDismiss = { pending = null },
+            confirm = "Delete refund", destructive = true, onDismiss = { pending = null },
             onConfirm = { repo.deletePayment(bill.id, pd.payment.id); scope.launch { snackbar.showSnackbar("Refund deleted") } },
         ) else ConfirmDialog(
             title = "Delete this payment?",
             text = "${Money.format(pd.payment.amountPaise)} received on ${Dates.format(pd.payment.date)}${pd.payment.receiptNo?.let { " (receipt $it)" }.orEmpty()} will be removed. The receipt number is not reused.",
-            confirm = "Delete", destructive = true, onDismiss = { pending = null },
+            confirm = "Delete payment", destructive = true, onDismiss = { pending = null },
             onConfirm = { repo.deletePayment(bill.id, pd.payment.id); scope.launch { snackbar.showSnackbar("Payment deleted") } },
         )
         null -> Unit
@@ -530,15 +536,21 @@ private fun SummaryHero(bill: Bill, t: BillTotals, kind: String, label: String, 
     val isQuote = bill.type == BillType.QUOTATION
     val issuedInvoice = !isQuote && bill.status == BillStatus.ISSUED
     val owing = issuedInvoice && t.balance > 0
+    val overpaid = issuedInvoice && t.balance < 0
     val heroLabel = when {
         isQuote -> "Quote total"
         bill.status == BillStatus.DRAFT -> "Draft total"
         bill.status == BillStatus.VOID -> "Void total"
         owing -> "Balance due"
+        overpaid -> "Overpaid by"
         t.grandTotal > 0 && t.balance <= 0 -> "Paid in full"
         else -> "Total"
     }
-    val figure = if (owing) t.balance else t.grandTotal
+    val figure = when {
+        owing -> t.balance
+        overpaid -> -t.balance
+        else -> t.grandTotal
+    }
     val soft = Gradients.onHeroSoft
     HeroCard(
         modifier = modifier.semantics(mergeDescendants = true) {
@@ -547,13 +559,13 @@ private fun SummaryHero(bill: Bill, t: BillTotals, kind: String, label: String, 
         },
     ) {
         Column(Modifier.padding(Studio.space.xl)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(verticalAlignment = Alignment.Top) {
                 Text(
                     kind + (if (bill.title.isNotBlank()) " · " + bill.title else ""),
                     style = MaterialTheme.typography.labelLarge, color = soft, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(Modifier.width(Studio.space.xs))
-                StatusPill(label, Gradients.onHero)
+                StatusPill(label, Gradients.onHero, Modifier.padding(top = Studio.space.xxs / 2))
             }
             Spacer(Modifier.height(Studio.space.md))
             Text(heroLabel, style = MaterialTheme.typography.titleMedium, color = soft)
@@ -593,7 +605,8 @@ private fun SummaryHero(bill: Bill, t: BillTotals, kind: String, label: String, 
 private fun HeroKV(label: String, value: String) {
     Row(Modifier.fillMaxWidth().padding(vertical = Studio.space.xxs / 2), verticalAlignment = Alignment.CenterVertically) {
         Text(label, style = MaterialTheme.typography.bodyMedium, color = Gradients.onHeroSoft, modifier = Modifier.weight(1f))
-        Text(value, style = Studio.type.moneyS, color = Gradients.onHero)
+        Spacer(Modifier.width(Studio.space.xs))
+        FitText(value, Studio.type.moneyS, color = Gradients.onHero, modifier = Modifier.weight(1f, fill = false), textAlign = androidx.compose.ui.text.style.TextAlign.End)
     }
 }
 
@@ -604,8 +617,10 @@ private fun IssueCard(nextNumber: String, kind: String, errors: List<String>, on
             AccentTile(Icons.Outlined.Verified, Accents.sindoor)
             Spacer(Modifier.width(Studio.space.sm))
             Column(Modifier.weight(1f)) {
-                Text("This ${kind.lowercase()} is a draft", style = MaterialTheme.typography.titleMedium)
-                Text("Issuing gives it the next number: $nextNumber", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("This ${kind.lowercase()} is a draft", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+                Text("Issue it to give it the next number:", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                // The number stays on one line (shrinks if needed) so the financial year never splits.
+                FitText(nextNumber, Studio.type.moneyS, color = MaterialTheme.colorScheme.onSurface)
             }
         }
         AnimatedVisibility(errors.isNotEmpty()) {
@@ -613,23 +628,23 @@ private fun IssueCard(nextNumber: String, kind: String, errors: List<String>, on
                 Modifier.padding(top = Studio.space.sm).fillMaxWidth().clip(RoundedCornerShape(Studio.radius.tile))
                     .background(MaterialTheme.colorScheme.error.copy(alpha = 0.08f)).padding(Studio.space.sm),
             ) {
-                Text("Fix these before issuing", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.error)
+                Text("Fix these to issue", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.error)
                 Spacer(Modifier.height(Studio.space.xxs))
                 errors.forEach { e ->
                     Row(Modifier.padding(vertical = Studio.space.xxs / 2)) {
                         Icon(Icons.Outlined.ErrorOutline, null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(Studio.size.iconSmall))
                         Spacer(Modifier.width(Studio.space.xs))
-                        Text(e, style = MaterialTheme.typography.bodySmall)
+                        Text(e, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
                     }
                 }
-                TextButton(onClick = onFix) { Text("Open editor") }
+                TextButton(onClick = onFix, modifier = Modifier.heightIn(min = Studio.space.touch)) { Text("Edit ${kind.lowercase()}") }
             }
         }
         Spacer(Modifier.height(Studio.space.sm))
         Button(onClick = onIssue, modifier = Modifier.fillMaxWidth().heightIn(min = Studio.space.touch)) {
             Icon(Icons.Outlined.CheckCircle, null, modifier = Modifier.size(Studio.size.iconSmall))
             Spacer(Modifier.width(Studio.space.xs))
-            Text("Issue & assign number")
+            Text("Issue ${kind.lowercase()}")
         }
     }
 }
@@ -644,7 +659,7 @@ private fun Banner(icon: ImageVector, title: String, text: String, accent: Accen
     ) {
         Icon(icon, null, tint = accent.fg())
         Spacer(Modifier.width(Studio.space.sm))
-        Column {
+        Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleSmall, color = accent.fg())
             Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -671,11 +686,17 @@ private fun ActionsGrid(
         if (!isQuote && live && totals.balance > 0) add(Action("Send reminder", Icons.Outlined.NotificationsActive, Accents.haldi, onReminder))
         if (isQuote && live) add(Action(if (hasBooking) "Open booking" else "Make booking", Icons.Outlined.EventAvailable, Accents.clay, onConvertBooking))
     }
+    // Three across normally; two when cramped; one at 320 dp with 200% text, so labels like "WhatsApp" never break mid-word.
+    val cols = when {
+        !isNarrow() -> 3
+        !isNarrow(threshold = 200) -> 2
+        else -> 1
+    }
     Column(verticalArrangement = Arrangement.spacedBy(Studio.space.sm)) {
-        actions.chunked(3).forEachIndexed { r, row ->
+        actions.chunked(cols).forEachIndexed { r, row ->
             Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(Studio.space.sm)) {
-                row.forEachIndexed { c, a -> ActionTile(a, Modifier.weight(1f).fillMaxHeight().staggerIn(r * 3 + c + 1, a.label)) }
-                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                row.forEachIndexed { c, a -> ActionTile(a, Modifier.weight(1f).fillMaxHeight().staggerIn(r * cols + c + 1, a.label)) }
+                repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }
@@ -701,7 +722,7 @@ private fun ActionTile(a: Action, modifier: Modifier) {
 @Composable
 private fun PreviewCard(state: PreviewState?, loading: Boolean, error: Boolean, onOpen: () -> Unit, onGroup: (() -> Unit)?) {
     EditorSection(title = "PDF preview", trailing = {
-        if (state != null) Text("Tap to zoom", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (state != null && !isNarrow()) Text("Tap to zoom", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }) {
         if (state?.fit?.tooManyLines == true) {
             Row(
@@ -721,7 +742,8 @@ private fun PreviewCard(state: PreviewState?, loading: Boolean, error: Boolean, 
                 .clickable(enabled = state != null, onClickLabel = "Zoom PDF", onClick = onOpen),
             contentAlignment = Alignment.Center,
         ) {
-            Crossfade(targetState = state?.bitmap, label = "pdf") { bmp ->
+            val still = reducedMotion()
+            Crossfade(targetState = state?.bitmap, animationSpec = if (still) snap() else tween(), label = "pdf") { bmp ->
                 if (bmp != null) {
                     Image(bmp.asImageBitmap(), "Bill PDF preview", Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
                 } else if (error) {
@@ -750,7 +772,8 @@ private fun PreviewCard(state: PreviewState?, loading: Boolean, error: Boolean, 
 @Composable
 private fun Shimmer() {
     val tr = rememberInfiniteTransition(label = "shimmer")
-    val a by tr.animateFloat(0.35f, 0.85f, infiniteRepeatable(tween(850), RepeatMode.Reverse), label = "a")
+    val pulse by tr.animateFloat(0.35f, 0.85f, infiniteRepeatable(tween(850), RepeatMode.Reverse), label = "a")
+    val a = if (reducedMotion()) 0.6f else pulse
     // The PDF page is always white paper, so the placeholder uses the light accent tints in both themes.
     val c = Accents.slate.tint
     Column(Modifier.fillMaxSize().padding(Studio.space.xl).alpha(a), verticalArrangement = Arrangement.spacedBy(Studio.space.sm)) {
@@ -779,6 +802,7 @@ private fun ClientCard(client: Client?, onOpen: () -> Unit, onCall: () -> Unit, 
             Text("No client linked. Edit the bill to choose one.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             return@EditorSection
         }
+        val narrow = isNarrow()
         Row(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(Studio.radius.tile)).pressable(onClickLabel = "Open client", onClick = onOpen)
                 .heightIn(min = Studio.space.touch).padding(vertical = Studio.space.xxs),
@@ -791,7 +815,14 @@ private fun ClientCard(client: Client?, onOpen: () -> Unit, onCall: () -> Unit, 
                 val sub = listOf(client.phone, client.city).filter { it.isNotBlank() }.joinToString(" · ")
                 if (sub.isNotBlank()) Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            if (client.phone.isNotBlank()) {
+            if (client.phone.isNotBlank() && !narrow) {
+                RoundIcon(Icons.Outlined.Call, "Call ${client.name}", onCall, Accents.peacock)
+                RoundIcon(Icons.AutoMirrored.Outlined.Chat, "Message ${client.name} on WhatsApp", onWhatsApp, Accents.mehendi)
+            }
+        }
+        // Cramped: the name keeps the full width and the contact buttons sit on their own row.
+        if (client.phone.isNotBlank() && narrow) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 RoundIcon(Icons.Outlined.Call, "Call ${client.name}", onCall, Accents.peacock)
                 RoundIcon(Icons.AutoMirrored.Outlined.Chat, "Message ${client.name} on WhatsApp", onWhatsApp, Accents.mehendi)
             }
@@ -808,6 +839,7 @@ private fun RoundIcon(icon: ImageVector, desc: String, onClick: () -> Unit, acce
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PaymentRow(p: Payment, modifier: Modifier, onShare: (() -> Unit)?, onDelete: (() -> Unit)?) {
     val refund = p.amountPaise < 0
@@ -832,12 +864,9 @@ private fun PaymentRow(p: Payment, modifier: Modifier, onShare: (() -> Unit)?, o
         )
         Spacer(Modifier.width(Studio.space.sm))
         Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(amountText, style = Studio.type.figureM, color = if (refund) Studio.colors.owed else Studio.colors.figure)
-                if (refund) {
-                    Spacer(Modifier.width(Studio.space.xs))
-                    StatusPill("Refund", Studio.colors.owed)
-                }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Studio.space.xs), itemVerticalAlignment = Alignment.CenterVertically) {
+                FitText(amountText, Studio.type.figureM, color = if (refund) Studio.colors.owed else Studio.colors.figure)
+                if (refund) StatusPill("Refund", Studio.colors.owed)
             }
             val method = when {
                 refund -> "Refund"
@@ -850,8 +879,25 @@ private fun PaymentRow(p: Payment, modifier: Modifier, onShare: (() -> Unit)?, o
             ).joinToString(" · ")
             if (extra.isNotBlank()) Text(extra, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
-        if (onShare != null) IconButton(onClick = onShare) { Icon(Icons.Outlined.Share, "Share receipt", tint = MaterialTheme.colorScheme.primary) }
-        if (onDelete != null) IconButton(onClick = onDelete) { Icon(Icons.Outlined.Delete, if (refund) "Delete refund" else "Delete payment", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+        val deleteLabel = if (refund) "Delete refund" else "Delete payment"
+        if (isNarrow() && onShare != null && onDelete != null) {
+            // Cramped: one menu instead of two trailing buttons, so the amount and date keep their room.
+            var menu by remember { mutableStateOf(false) }
+            Box {
+                IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, "Receipt and delete options") }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem(text = { Text("Share receipt") }, leadingIcon = { Icon(Icons.Outlined.Share, null) }, onClick = { menu = false; onShare() })
+                    DropdownMenuItem(
+                        text = { Text(deleteLabel, color = MaterialTheme.colorScheme.error) },
+                        leadingIcon = { Icon(Icons.Outlined.Delete, null, tint = MaterialTheme.colorScheme.error) },
+                        onClick = { menu = false; onDelete() },
+                    )
+                }
+            }
+        } else {
+            if (onShare != null) IconButton(onClick = onShare) { Icon(Icons.Outlined.Share, "Share receipt", tint = MaterialTheme.colorScheme.primary) }
+            if (onDelete != null) IconButton(onClick = onDelete) { Icon(Icons.Outlined.Delete, deleteLabel, tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
     }
 }
 
@@ -874,12 +920,11 @@ private fun RecordPaymentSheet(balance: Long, nothingPaidYet: Boolean, onDismiss
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Studio.space.lg).padding(bottom = Studio.space.xl).imePadding(),
             verticalArrangement = Arrangement.spacedBy(Studio.space.sm),
         ) {
-            Text("Record payment", style = MaterialTheme.typography.headlineSmall)
-            Text("Balance due ${Money.format(balance)}", style = Studio.type.moneyS, color = Studio.colors.owed)
+            Text("Record payment", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
+            FitText("Balance due ${Money.format(balance)}", Studio.type.moneyS, color = Studio.colors.owed)
             key(presetNonce) {
                 MoneyField(amount, { amount = it; error = null; if (it == balance && !nothingPaidYet) kind = PayKind.FINAL }, "Amount received")
             }
-            AnimatedVisibility(error != null) { Text(error.orEmpty(), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Studio.space.xs)) {
                 listOf(0.25f, 0.5f, 1f).forEach { f ->
                     val v = if (f == 1f) balance else (balance * f).toLong() / 100 * 100
@@ -907,6 +952,8 @@ private fun RecordPaymentSheet(balance: Long, nothingPaidYet: Boolean, onDismiss
             Field(reference, { reference = it }, if (method == PayMethod.UPI) "UPI reference or UTR (optional)" else "Reference (optional)")
             Field(note, { note = it }, "Note (optional)")
             Spacer(Modifier.height(Studio.space.xxs))
+            // Shown next to the button that triggered it, so it's seen even when the sheet is scrolled.
+            AnimatedVisibility(error != null) { Text(error.orEmpty(), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             Button(
                 onClick = {
                     error = when {
@@ -923,7 +970,7 @@ private fun RecordPaymentSheet(balance: Long, nothingPaidYet: Boolean, onDismiss
                     )
                 },
                 modifier = Modifier.fillMaxWidth().heightIn(min = Studio.space.touch),
-            ) { Text("Save payment", style = MaterialTheme.typography.titleSmall) }
+            ) { Text("Record payment", style = MaterialTheme.typography.titleSmall) }
             Spacer(Modifier.navigationBarsPadding())
         }
     }
@@ -947,6 +994,10 @@ private fun MethodTile(m: PayMethod, selected: Boolean, onClick: () -> Unit) {
         AccentTile(payMethodIcon(m), acc, size = Studio.size.chip)
         Spacer(Modifier.width(Studio.space.xs))
         Text(m.label, style = MaterialTheme.typography.labelLarge, color = if (selected) acc.fg() else MaterialTheme.colorScheme.onSurface)
+        if (selected) {
+            Spacer(Modifier.width(Studio.space.xxs))
+            Icon(Icons.Outlined.CheckCircle, null, tint = acc.fg(), modifier = Modifier.size(Studio.size.iconSmall))
+        }
     }
 }
 

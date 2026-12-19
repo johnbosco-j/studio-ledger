@@ -218,7 +218,10 @@ fun BillsScreen(nav: NavHostController) {
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             TabTopBar("Bills", scroll, actions = {
-                if (sharing) CircularProgressIndicator(Modifier.size(Studio.size.iconSmall), strokeWidth = Studio.size.statusBar)
+                if (sharing) CircularProgressIndicator(
+                    Modifier.size(Studio.size.iconSmall).semantics { contentDescription = "Making the PDF" },
+                    strokeWidth = Studio.size.statusBar,
+                )
                 IconButton(onClick = { nav.go(Routes.billEdit(type = type)) }) {
                     Icon(Icons.Outlined.Add, contentDescription = if (type == BillType.INVOICE) "New invoice" else "New quotation")
                 }
@@ -464,17 +467,27 @@ private fun BillRow(bill: Bill, client: Client?, totals: BillTotals?, today: Lon
         Avatar(name, size = 44)
         Spacer(Modifier.width(Studio.space.sm))
         Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.Top) {
-                Text(name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                Spacer(Modifier.width(Studio.space.xs))
-                Text(Money.format(totals?.grandTotal ?: 0L), style = Studio.type.moneyS, color = Studio.colors.figure, maxLines = 1)
+            val amount = Money.format(totals?.grandTotal ?: 0L)
+            if (isNarrow()) {
+                // Cramped (320 dp or big text): the amount gets its own line so neither it nor the name is squeezed.
+                Text(name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                FitText(amount, Studio.type.moneyS, color = Studio.colors.figure)
+            } else {
+                Row(verticalAlignment = Alignment.Top) {
+                    Text(name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    Spacer(Modifier.width(Studio.space.xs))
+                    FitText(amount, Studio.type.moneyS, color = Studio.colors.figure, modifier = Modifier.widthIn(max = Studio.size.chart))
+                }
             }
-            Text(
-                (bill.number ?: "Draft") + " · " + Dates.format(bill.issueDate),
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            // Number and date wrap as whole units, so "2026-27" never splits across lines.
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Studio.space.xxs)) {
+                val meta = MaterialTheme.colorScheme.onSurfaceVariant
+                FitText(bill.number ?: "Draft", MaterialTheme.typography.bodySmall, color = meta)
+                Text("·", style = MaterialTheme.typography.bodySmall, color = meta)
+                Text(Dates.format(bill.issueDate), style = MaterialTheme.typography.bodySmall, color = meta, maxLines = 1, softWrap = false)
+            }
             if (bill.title.isNotBlank()) {
-                Text(bill.title, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(bill.title, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
             Spacer(Modifier.height(Studio.space.xs))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Studio.space.xs), verticalArrangement = Arrangement.spacedBy(Studio.space.xxs)) {

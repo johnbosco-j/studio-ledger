@@ -60,6 +60,17 @@ import com.lincyapps.studioledger.ui.theme.Accents
 import com.lincyapps.studioledger.ui.components.AccentTile
 import com.lincyapps.studioledger.ui.components.SpotIllustration
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import com.lincyapps.studioledger.domain.Money
+import com.lincyapps.studioledger.ui.bills.FitText
+import com.lincyapps.studioledger.ui.bills.isNarrow
+import com.lincyapps.studioledger.ui.components.reducedMotion
 
 private const val ALL = "All"
 private const val PACKAGES = "Packages"
@@ -90,7 +101,9 @@ internal fun CatalogueSheet(
             if (packages.isNotEmpty()) add(PACKAGES)
         }
     }
-    val counts = remember(lines) { lines.filter { it.serviceId != null }.groupBy { it.serviceId!! }.mapValues { e -> e.value.sumOf { it.qty } } }
+    val counts = remember(lines) {
+        lines.mapNotNull { l -> l.serviceId?.let { it to l.qty } }.groupBy({ it.first }, { it.second }).mapValues { it.value.sum() }
+    }
     val q = query.trim()
 
     val shownServices = if (category == PACKAGES) emptyList() else active.filter {
@@ -104,10 +117,10 @@ internal fun CatalogueSheet(
         Column(Modifier.navigationBarsPadding()) {
             Row(Modifier.fillMaxWidth().padding(start = Studio.space.lg, end = Studio.space.sm), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Add a service", style = MaterialTheme.typography.headlineSmall)
+                    Text("Add a service", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
                     val added = counts.values.sum()
                     Text(
-                        if (added > 0) "$added on this bill · tap again to add more" else "Tap to add · tap again for more qty",
+                        if (added > 0) "$added on this bill. Tap again to add one more." else "Tap to add. Tap again to add one more.",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -120,7 +133,7 @@ internal fun CatalogueSheet(
                 singleLine = true,
                 placeholder = { Text("Search services & packages") },
                 leadingIcon = { Icon(Icons.Outlined.Search, null) },
-                trailingIcon = if (query.isNotEmpty()) ({ IconButton(onClick = { query = "" }) { Icon(Icons.Outlined.Close, "Clear") } }) else null,
+                trailingIcon = if (query.isNotEmpty()) ({ IconButton(onClick = { query = "" }) { Icon(Icons.Outlined.Close, "Clear search") } }) else null,
                 shape = MaterialTheme.shapes.large,
             )
             if (categories.size > 2) {
@@ -141,7 +154,7 @@ internal fun CatalogueSheet(
             ) {
                 if (active.isEmpty() && packages.isEmpty()) {
                     item(key = "empty") {
-                        EmptyCatalogue("Your catalogue is empty", "Add services under More › Services, or use \"Add custom item\".")
+                        EmptyCatalogue("Your service list is empty", "Add services under More › Services, or close this and tap \"Custom item\".")
                     }
                 } else if (shownServices.isEmpty() && shownPackages.isEmpty()) {
                     item(key = "nomatch") { EmptyCatalogue("No matches", "Try another word or category.") }
@@ -173,7 +186,7 @@ internal fun CatalogueSheet(
 private fun GroupHeader(text: String) {
     Text(
         text, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(top = Studio.space.xs, bottom = Studio.space.xxs, start = Studio.space.xxs),
+        modifier = Modifier.semantics { heading() }.padding(top = Studio.space.xs, bottom = Studio.space.xxs, start = Studio.space.xxs),
     )
 }
 
@@ -182,41 +195,52 @@ private fun EmptyCatalogue(title: String, hint: String) {
     Column(Modifier.fillMaxWidth().padding(vertical = Studio.space.xxl), horizontalAlignment = Alignment.CenterHorizontally) {
         SpotIllustration(Icons.Outlined.Inventory2, Accents.sindoor, size = Studio.size.chart / 2)
         Spacer(Modifier.height(Studio.space.sm))
-        Text(title, style = MaterialTheme.typography.titleMedium)
-        Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(title, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+        Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
     }
 }
 
 @Composable
 private fun CatalogueRow(name: String, meta: String, ratePaise: Long, count: Int, category: String?, onClick: () -> Unit) {
     val selected = count > 0
+    val still = reducedMotion()
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(Studio.radius.card),
         color = if (selected) MaterialTheme.colorScheme.primaryContainer else Studio.colors.sunken,
         modifier = Modifier.fillMaxWidth(),
     ) {
+        val narrow = isNarrow()
         Row(Modifier.padding(horizontal = Studio.space.sm, vertical = Studio.space.sm), verticalAlignment = Alignment.CenterVertically) {
             AccentTile(categoryIcon(category), categoryAccent(category))
             Spacer(Modifier.width(Studio.space.sm))
             Column(Modifier.weight(1f)) {
-                Text(name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                // Cramped: price moves under the name so the name isn't squeezed to a few letters.
+                if (narrow) FitText(Money.format(ratePaise), MaterialTheme.typography.titleSmall.merge(MoneyStyle))
                 if (meta.isNotBlank()) Text(meta, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
-            Spacer(Modifier.width(Studio.space.sm))
-            MoneyText(ratePaise, style = MaterialTheme.typography.titleSmall)
+            if (!narrow) {
+                Spacer(Modifier.width(Studio.space.sm))
+                MoneyText(ratePaise, style = MaterialTheme.typography.titleSmall)
+            }
             Spacer(Modifier.width(Studio.space.sm))
             AnimatedContent(
                 targetState = count,
-                transitionSpec = { (scaleIn() + fadeIn()) togetherWith fadeOut() },
+                transitionSpec = { if (still) EnterTransition.None togetherWith ExitTransition.None else (scaleIn() + fadeIn()) togetherWith fadeOut() },
                 label = "count",
             ) { c ->
                 Box(
-                    Modifier.size(Studio.size.chip).clip(CircleShape)
+                    // Grows with the font so "12" at 200% text isn't clipped by a fixed 32 dp circle.
+                    Modifier.sizeIn(minWidth = Studio.size.chip, minHeight = Studio.size.chip).clip(CircleShape)
                         .background(if (c > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest),
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (c > 0) Text(c.toString(), color = MaterialTheme.colorScheme.onPrimary, style = MaterialTheme.typography.labelLarge.merge(MoneyStyle))
+                    if (c > 0) Text(
+                        c.toString(), color = MaterialTheme.colorScheme.onPrimary, style = MaterialTheme.typography.labelLarge.merge(MoneyStyle),
+                        maxLines = 1, softWrap = false,
+                        modifier = Modifier.padding(horizontal = Studio.space.xs).semantics { contentDescription = "$c on this bill" },
+                    )
                     else Icon(Icons.Outlined.Add, contentDescription = "Add", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(Studio.size.iconSmall))
                 }
             }

@@ -86,6 +86,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.layout.widthIn
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import com.lincyapps.studioledger.data.BillLine
@@ -241,7 +242,8 @@ fun BillEditorScreen(nav: NavHostController, billId: String?, type: BillType, cl
         if (bill.clientId.isBlank() || client == null) errs += "Choose a client for this $docName."
         if (forIssue) {
             errs += BillCalculator.validate(bill, businessState)
-            if (bill.dueDate != null && bill.dueDate!! < bill.issueDate) errs += if (isInvoice) "Due date is before the invoice date." else "Valid-until date is before the quotation date."
+            val due = bill.dueDate
+            if (due != null && due < bill.issueDate) errs += if (isInvoice) "Due date is before the invoice date. Pick a later due date." else "Valid-until date is before the quote date. Pick a later date."
             if (allowPayNow && payNow > 0 && payNow > totals.balance) errs += "Payment received now (${Money.format(payNow)}) is more than the amount due (${Money.format(totals.balance.coerceAtLeast(0))})."
         }
         return errs.distinct()
@@ -363,11 +365,13 @@ fun BillEditorScreen(nav: NavHostController, billId: String?, type: BillType, cl
                 Row(Modifier.fillMaxWidth().padding(horizontal = Studio.space.xxs), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(if (isInvoice) "Invoice" else "Quote", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                        Text(bill.number ?: previewNumber, style = MaterialTheme.typography.headlineMedium)
+                        // One line that shrinks: a wrapped number would split the financial year ("2026-" / "27").
+                        FitText(bill.number ?: previewNumber, MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onSurface)
                         if (bill.number == null) Text("Number is given when you issue", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     if (bill.lines.isNotEmpty()) {
-                        Text(plural(bill.lines.size, "item"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.width(Studio.space.xs))
+                        Text(plural(bill.lines.size, "item"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
                     }
                 }
             }
@@ -380,14 +384,17 @@ fun BillEditorScreen(nav: NavHostController, billId: String?, type: BillType, cl
             // 3. Details
             item(key = "details") {
                 EditorSection(title = "Details") {
-                    Row(horizontalArrangement = Arrangement.spacedBy(Studio.space.sm)) {
-                        DateField(bill.issueDate, { it?.let { d -> bill = bill.copy(issueDate = d) } }, if (isInvoice) "Invoice date" else "Quote date", Modifier.weight(1f))
-                        DateField(
-                            bill.dueDate, { bill = bill.copy(dueDate = it) },
-                            if (isInvoice) "Due date" else "Valid until",
-                            Modifier.weight(1f), clearable = true,
-                        )
-                    }
+                    // Side by side normally; stacked at 320 dp / big text so "19 Dec 2026" never wraps mid-date.
+                    PairRow(
+                        first = { m -> DateField(bill.issueDate, { it?.let { d -> bill = bill.copy(issueDate = d) } }, if (isInvoice) "Invoice date" else "Quote date", m) },
+                        second = { m ->
+                            DateField(
+                                bill.dueDate, { bill = bill.copy(dueDate = it) },
+                                if (isInvoice) "Due date" else "Valid until",
+                                m, clearable = true,
+                            )
+                        },
+                    )
                     Spacer(Modifier.height(Studio.space.sm))
                     Field(bill.title, { bill = bill.copy(title = it) }, "Occasion or title", placeholder = "e.g. Bridal – Priya & Arjun")
                     Spacer(Modifier.height(Studio.space.xs))
@@ -414,10 +421,10 @@ fun BillEditorScreen(nav: NavHostController, billId: String?, type: BillType, cl
                         placeholder = "Venue or client's area", singleLine = false,
                     )
                     Spacer(Modifier.height(Studio.space.sm))
-                    Row(horizontalArrangement = Arrangement.spacedBy(Studio.space.sm)) {
-                        com.lincyapps.studioledger.ui.components.TimeField(bill.startMin, { bill = bill.copy(startMin = it) }, "Start getting ready", Modifier.weight(1f))
-                        com.lincyapps.studioledger.ui.components.TimeField(bill.readyByMin, { bill = bill.copy(readyByMin = it) }, "Ready by", Modifier.weight(1f))
-                    }
+                    PairRow(
+                        first = { m -> com.lincyapps.studioledger.ui.components.TimeField(bill.startMin, { bill = bill.copy(startMin = it) }, "Start getting ready", m) },
+                        second = { m -> com.lincyapps.studioledger.ui.components.TimeField(bill.readyByMin, { bill = bill.copy(readyByMin = it) }, "Ready by", m) },
+                    )
                 }
             }
 
@@ -432,9 +439,9 @@ fun BillEditorScreen(nav: NavHostController, billId: String?, type: BillType, cl
             // 4b. Add-ons: one tap adds the line (or +1 qty). Never added automatically.
             if (showAddOns) item(key = "addons") {
                 Column {
-                    if (showEarlyHint) {
+                    if (showEarlyHint && earlyAddOn != null) {
                         Text(
-                            "Starts before ${Dates.time(earlyBefore)}. Tap ${earlyAddOn!!.name} to add the fee.",
+                            "Starts before ${Dates.time(earlyBefore)}. Tap ${earlyAddOn.name} to add the fee.",
                             style = MaterialTheme.typography.bodySmall, color = Studio.colors.partial,
                             modifier = Modifier.padding(start = Studio.space.xxs, bottom = Studio.space.xxs),
                         )
@@ -486,18 +493,22 @@ fun BillEditorScreen(nav: NavHostController, billId: String?, type: BillType, cl
 
             // 6. Add buttons
             item(key = "add") {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Studio.space.sm)) {
-                    FilledTonalButton(onClick = { focusManager.clearFocus(); showCatalogue = true }, enabled = !readOnly, modifier = Modifier.weight(1f).heightIn(min = Studio.space.touch)) {
-                        Icon(Icons.Outlined.PostAdd, null, modifier = Modifier.size(Studio.size.iconSmall))
-                        Spacer(Modifier.width(Studio.space.xs))
-                        Text("Add service")
-                    }
-                    OutlinedButton(onClick = ::addCustom, enabled = !readOnly, modifier = Modifier.weight(1f).heightIn(min = Studio.space.touch)) {
-                        Icon(Icons.Outlined.Add, null, modifier = Modifier.size(Studio.size.iconSmall))
-                        Spacer(Modifier.width(Studio.space.xs))
-                        Text("Custom item")
-                    }
-                }
+                PairRow(
+                    first = { m ->
+                        FilledTonalButton(onClick = { focusManager.clearFocus(); showCatalogue = true }, enabled = !readOnly, modifier = m.heightIn(min = Studio.space.touch)) {
+                            Icon(Icons.Outlined.PostAdd, null, modifier = Modifier.size(Studio.size.iconSmall))
+                            Spacer(Modifier.width(Studio.space.xs))
+                            Text("Add service", textAlign = TextAlign.Center)
+                        }
+                    },
+                    second = { m ->
+                        OutlinedButton(onClick = ::addCustom, enabled = !readOnly, modifier = m.heightIn(min = Studio.space.touch)) {
+                            Icon(Icons.Outlined.Add, null, modifier = Modifier.size(Studio.size.iconSmall))
+                            Spacer(Modifier.width(Studio.space.xs))
+                            Text("Custom item", textAlign = TextAlign.Center)
+                        }
+                    },
+                )
             }
 
             // 7. Bill discount
@@ -550,7 +561,7 @@ fun BillEditorScreen(nav: NavHostController, billId: String?, type: BillType, cl
                         key(payFieldKey) { MoneyField(payNow, { payNow = it }, "Amount received", Modifier.weight(1f)) }
                         if (totals.balance > 0) {
                             Spacer(Modifier.width(Studio.space.xs))
-                            TextButton(onClick = { payNow = totals.balance; payFieldKey++ }) { Text("Full") }
+                            TextButton(onClick = { payNow = totals.balance; payFieldKey++ }, modifier = Modifier.heightIn(min = Studio.space.touch)) { Text("Full amount", maxLines = 2, textAlign = TextAlign.Center) }
                         }
                     }
                     if (payNow > 0 && payNow > totals.balance) {
@@ -711,7 +722,7 @@ fun BillEditorScreen(nav: NavHostController, billId: String?, type: BillType, cl
                     val needClient = client == null
                     errors = emptyList()
                     if (needClient) showClientPicker = true
-                }) { Text(if (client == null) "Choose client" else "OK") }
+                }) { Text(if (client == null) "Choose client" else "Got it") }
             },
             dismissButton = if (client == null) ({ TextButton(onClick = { errors = emptyList() }) { Text("Close") } }) else null,
         )
@@ -752,9 +763,9 @@ private fun AddOnChip(name: String, rate: Long, qty: Int, highlight: Boolean, on
         val fg = if (on) Studio.colors.card else if (highlight) Accents.haldi.fg() else acc.fg()
         Icon(if (on) Icons.Outlined.Check else Icons.Outlined.Add, null, tint = fg, modifier = Modifier.size(Studio.size.iconSmall))
         Spacer(Modifier.width(Studio.space.xxs))
-        Text(name, style = MaterialTheme.typography.labelLarge, color = fg)
+        Text(name, style = MaterialTheme.typography.labelLarge, color = fg, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = Studio.size.chart * 1.4f))
         Spacer(Modifier.width(Studio.space.xxs))
-        Text(if (on && qty > 1) "×$qty" else Money.format(rate), style = Studio.type.moneyXS, color = fg.copy(alpha = 0.8f))
+        Text(if (on && qty > 1) "×$qty" else Money.format(rate), style = Studio.type.moneyXS, color = fg.copy(alpha = 0.8f), maxLines = 1, softWrap = false)
     }
 }
 
@@ -790,9 +801,26 @@ private fun ClientCard(client: Client?, error: Boolean, enabled: Boolean, onClic
                 val sub = listOf(client.phone, client.city).filter { it.isNotBlank() }.joinToString(" · ")
                 if (sub.isNotBlank()) Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            if (enabled) Text("Change", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+            // At 320 dp / big text the chevron alone says "tap to change", so the name keeps its room.
+            if (enabled && !isNarrow()) Text("Change", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
         }
-        Icon(Icons.Outlined.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (enabled) Icon(Icons.Outlined.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** Two controls side by side, or stacked full width when the screen is cramped (320 dp or big text). */
+@Composable
+private fun PairRow(first: @Composable (Modifier) -> Unit, second: @Composable (Modifier) -> Unit) {
+    if (isNarrow()) {
+        Column(verticalArrangement = Arrangement.spacedBy(Studio.space.sm)) {
+            first(Modifier.fillMaxWidth())
+            second(Modifier.fillMaxWidth())
+        }
+    } else {
+        Row(horizontalArrangement = Arrangement.spacedBy(Studio.space.sm)) {
+            first(Modifier.weight(1f))
+            second(Modifier.weight(1f))
+        }
     }
 }
 
@@ -856,24 +884,40 @@ private fun EditorBottomBar(
                 }
             }
             Spacer(Modifier.height(Studio.space.sm))
-            Row(horizontalArrangement = Arrangement.spacedBy(Studio.space.sm)) {
-                val issueColors = ButtonDefaults.buttonColors(
-                    containerColor = Gradients.onHero, contentColor = Gradients.heroMid,
-                    disabledContainerColor = Gradients.onHero.copy(alpha = 0.4f), disabledContentColor = Gradients.heroMid.copy(alpha = 0.6f),
-                )
-                if (isDraft) {
+            val issueColors = ButtonDefaults.buttonColors(
+                containerColor = Gradients.onHero, contentColor = Gradients.heroMid,
+                disabledContainerColor = Gradients.onHero.copy(alpha = 0.4f), disabledContentColor = Gradients.heroMid.copy(alpha = 0.6f),
+            )
+            // "quotation" is long; the button says "quote" so it fits on one line at 320 dp.
+            val issueLabel = "Issue " + if (docName == "quotation") "quote" else docName
+            if (isDraft) {
+                val draft: @Composable (Modifier) -> Unit = { m ->
                     OutlinedButton(
-                        onClick = onSaveDraft, enabled = enabled, modifier = Modifier.weight(1f).heightIn(min = Studio.space.touch),
+                        onClick = onSaveDraft, enabled = enabled, modifier = m.heightIn(min = Studio.space.touch),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = Gradients.onHero, disabledContentColor = Gradients.onHeroSoft),
                         border = BorderStroke(Studio.size.hairline, Gradients.onHeroSoft),
                     ) { Text("Save draft", textAlign = TextAlign.Center) }
-                    Button(onClick = onIssue, enabled = enabled, colors = issueColors, modifier = Modifier.weight(1.4f).heightIn(min = Studio.space.touch)) {
-                        Text("Issue $docName", textAlign = TextAlign.Center)
+                }
+                val issue: @Composable (Modifier) -> Unit = { m ->
+                    Button(onClick = onIssue, enabled = enabled, colors = issueColors, modifier = m.heightIn(min = Studio.space.touch)) {
+                        Text(issueLabel, textAlign = TextAlign.Center)
+                    }
+                }
+                if (isNarrow(threshold = 260)) {
+                    // Very cramped (320 dp at 150%+ text): stack, main action first.
+                    Column(verticalArrangement = Arrangement.spacedBy(Studio.space.xs)) {
+                        issue(Modifier.fillMaxWidth())
+                        draft(Modifier.fillMaxWidth())
                     }
                 } else {
-                    Button(onClick = onIssue, enabled = enabled, colors = issueColors, modifier = Modifier.fillMaxWidth().heightIn(min = Studio.space.touch)) {
-                        Text("Save changes", textAlign = TextAlign.Center)
+                    Row(horizontalArrangement = Arrangement.spacedBy(Studio.space.sm)) {
+                        draft(Modifier.weight(1f))
+                        issue(Modifier.weight(1.4f))
                     }
+                }
+            } else {
+                Button(onClick = onIssue, enabled = enabled, colors = issueColors, modifier = Modifier.fillMaxWidth().heightIn(min = Studio.space.touch)) {
+                    Text("Save changes", textAlign = TextAlign.Center)
                 }
             }
         }

@@ -100,10 +100,10 @@ fun ClientEditScreen(nav: NavHostController, clientId: String?) {
     val dirty = c != initial
 
     fun digits(s: String) = s.count { it.isDigit() }
-    val nameErr = if (c.name.isBlank()) "Name is required" else null
-    val phoneErr = if (c.phone.isNotBlank() && digits(c.phone) !in 10..13) "Enter a 10-digit mobile number" else null
+    val nameErr = if (c.name.isBlank()) "Enter the client's name" else null
+    val phoneErr = if (c.phone.isNotBlank() && digits(c.phone) !in 10..13) "Enter a 10-digit mobile number, e.g. 98765 43210" else null
     val altErr = if (c.altPhone.isNotBlank() && digits(c.altPhone) !in 10..13) "Enter a 10-digit number" else null
-    val emailErr = if (c.email.isNotBlank() && !Regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$").matches(c.email.trim())) "That email doesn't look right" else null
+    val emailErr = if (c.email.isNotBlank() && !Regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$").matches(c.email.trim())) "Check the email, e.g. name@gmail.com" else null
     val gstErr = when {
         c.gstin.isBlank() -> null
         c.gstin.length != 15 -> "GSTIN has 15 characters (${c.gstin.length} entered)"
@@ -145,7 +145,7 @@ fun ClientEditScreen(nav: NavHostController, clientId: String?) {
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             BackTopBar(if (existing == null) "New client" else "Edit client", onBack = { if (dirty) confirmDiscard = true else nav.popBackStack() }, actions = {
-                TextButton(onClick = { save() }) { Text("Save") }
+                TextButton(onClick = { save() }, modifier = Modifier.heightIn(min = Studio.space.touch)) { Text("Save") }
             })
         },
         bottomBar = {
@@ -176,7 +176,7 @@ fun ClientEditScreen(nav: NavHostController, clientId: String?) {
                     Field(
                         c.phone, { c = c.copy(phone = it.filter { ch -> ch.isDigit() || ch == '+' || ch == ' ' }.take(16)) }, "Phone",
                         keyboard = KeyboardType.Phone, leading = Icons.Outlined.PhoneAndroid,
-                        error = phoneErr?.takeIf { tried || digits(c.phone) > 13 } ?: duplicate?.let { "Also saved as ${it.name}" },
+                        error = phoneErr?.takeIf { tried || digits(c.phone) > 13 } ?: duplicate?.let { "This number is already saved for ${it.name.take(40)}" },
                     )
                     Field(
                         c.altPhone, { c = c.copy(altPhone = it.filter { ch -> ch.isDigit() || ch == '+' || ch == ' ' }.take(16)) }, "Alternate phone",
@@ -316,7 +316,7 @@ private fun StatePicker(code: String, onPick: (String) -> Unit) {
                     text = {
                         Row {
                             Text(c, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(end = Studio.space.sm))
-                            Text(n)
+                            Text(n, modifier = Modifier.weight(1f))
                         }
                     },
                     onClick = { onPick(c); open = false },
@@ -328,7 +328,10 @@ private fun StatePicker(code: String, onPick: (String) -> Unit) {
 
 private fun readClipboard(ctx: Context): String? {
     val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return null
-    val clip = cm.primaryClip ?: return null
-    if (clip.itemCount == 0) return null
-    return clip.getItemAt(0).coerceToText(ctx)?.toString()
+    // Some OEMs throw SecurityException when the app isn't focused; treat that as "nothing to paste".
+    return runCatching {
+        val clip = cm.primaryClip ?: return null
+        if (clip.itemCount == 0) return null
+        clip.getItemAt(0).coerceToText(ctx)?.toString()
+    }.getOrNull()
 }

@@ -78,9 +78,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import com.lincyapps.studioledger.data.Bill
@@ -126,7 +128,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 private fun plural(n: Int, one: String, many: String = one + "s") = "$n " + if (n == 1) one else many
-private val noteFmt = DateTimeFormatter.ofPattern("d MMM yyyy, h:mm a", Locale.ENGLISH)
+private val noteFmt = DateTimeFormatter.ofPattern("dd MMM yyyy, h:mm a", Locale.ENGLISH)
 private fun noteTime(millis: Long): String = Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).format(noteFmt)
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -160,7 +162,7 @@ fun ClientDetailScreen(nav: NavHostController, clientId: String) {
     if (client == null) {
         Scaffold(topBar = { BackTopBar("Client", onBack = { nav.popBackStack() }) }) { pad ->
             IllustratedEmpty(Icons.Outlined.PersonOff, Accents.slate, "Client not found", "This client may have been deleted.", Modifier.padding(pad)) {
-                Button(onClick = { nav.popBackStack() }) { Text("Go back") }
+                Button(onClick = { nav.popBackStack() }, modifier = Modifier.heightIn(min = Studio.space.touch)) { Text("Back to clients") }
             }
         }
         return
@@ -174,7 +176,7 @@ fun ClientDetailScreen(nav: NavHostController, clientId: String) {
     }
     val photos = remember(data.photos, clientId) { data.photos.filter { it.clientId == clientId }.sortedByDescending { it.createdAt } }
     val notes = remember(client.noteLog) { client.noteLog.sortedByDescending { it.date } }
-    val stats = remember(data.bills, data.bookings, clientId) { clientStats(data)[clientId] ?: ClientStats() }
+    val stats = remember(data.bills, data.bookings, data.profile.stateCode, clientId) { clientStats(data)[clientId] ?: ClientStats() }
     val phone = client.phone
     val address = listOf(client.address, client.city, stateName(client.stateCode).orEmpty()).filter { it.isNotBlank() }.joinToString(", ")
     val mapTo = mapTarget(client.mapLink, client.address, client.city)
@@ -291,7 +293,7 @@ fun ClientDetailScreen(nav: NavHostController, clientId: String) {
                 if (client.notes.isNotBlank()) {
                     item(key = "pinned") {
                         ClientCard(Modifier.staggerIn(6, "pinned")) {
-                            Text("Pinned", style = MaterialTheme.typography.labelLarge, color = Accents.haldi.fg())
+                            Text("Pinned note", style = MaterialTheme.typography.labelLarge, color = Accents.haldi.fg())
                             Spacer(Modifier.height(Studio.space.xxs))
                             Text(client.notes, style = MaterialTheme.typography.bodyMedium)
                         }
@@ -354,7 +356,7 @@ fun ClientDetailScreen(nav: NavHostController, clientId: String) {
                         }
                     }
                 } else {
-                    item(key = "photos") { PhotoGrid(repo, photos, onOpen = { viewing = it.id }) }
+                    photoGridItems(repo, photos, onOpen = { viewing = it.id })
                 }
 
                 // ---------- bookings ----------
@@ -374,12 +376,12 @@ fun ClientDetailScreen(nav: NavHostController, clientId: String) {
                     val dates = when {
                         first == null -> "No dates"
                         first == last -> Dates.format(first)
-                        else -> Dates.short(first) + " – " + Dates.format(last!!)
+                        else -> Dates.short(first) + " – " + Dates.format(last ?: first)
                     }
                     SpineCard(Accents.occasion(occasion), Modifier.staggerIn(i, b.id), onClickLabel = "Open booking", onClick = { nav.go(Routes.bookingDetail(b.id)) }) {
                         Column(Modifier.weight(1f)) {
                             Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            Text(dates + "  ·  " + plural(b.events.size, "day"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(if (b.events.isEmpty()) "No dates set yet" else dates + "  ·  " + plural(b.events.size, "day"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         Spacer(Modifier.width(Studio.space.xs))
                         StatusPill(b.status.label, bookingStatusColor(b.status))
@@ -393,10 +395,10 @@ fun ClientDetailScreen(nav: NavHostController, clientId: String) {
                     }
                 }
                 if (bills.isEmpty()) {
-                    item(key = "blEmpty") { QuietLine(Icons.AutoMirrored.Outlined.ReceiptLong, Accents.plum, "No quotations or invoices yet.") }
+                    item(key = "blEmpty") { QuietLine(Icons.AutoMirrored.Outlined.ReceiptLong, Accents.plum, "No bills or quotations yet.") }
                 }
                 itemsIndexed(bills, key = { _, b -> "bl-" + b.id }) { i, bill ->
-                    val t = remember(bill) { BillCalculator.compute(bill, data.profile.stateCode) }
+                    val t = remember(bill, data.profile.stateCode) { BillCalculator.compute(bill, data.profile.stateCode) }
                     val (pill, color) = billPill(data, bill)
                     val accent = if (bill.type == BillType.QUOTATION) Accents.plum else Accents.sindoor
                     SpineCard(accent, Modifier.staggerIn(i, bill.id), onClickLabel = "Open bill", onClick = {
@@ -404,7 +406,8 @@ fun ClientDetailScreen(nav: NavHostController, clientId: String) {
                     }) {
                         Column(Modifier.weight(1f)) {
                             Text(
-                                (if (bill.type == BillType.QUOTATION) "Quotation " else "Invoice ") + (bill.number ?: "draft"),
+                                bill.number?.let { (if (bill.type == BillType.QUOTATION) "Quotation " else "Invoice ") + it }
+                                    ?: if (bill.type == BillType.QUOTATION) "Draft quotation" else "Draft invoice",
                                 style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis,
                             )
                             Text(
@@ -414,8 +417,12 @@ fun ClientDetailScreen(nav: NavHostController, clientId: String) {
                             )
                         }
                         Spacer(Modifier.width(Studio.space.xs))
-                        Column(horizontalAlignment = Alignment.End) {
-                            Text(Money.format(t.grandTotal), style = Studio.type.moneyS, maxLines = 1)
+                        Column(Modifier.widthIn(max = Studio.size.chart), horizontalAlignment = Alignment.End) {
+                            BasicText(
+                                Money.format(t.grandTotal), maxLines = 1,
+                                style = Studio.type.moneyS.copy(color = if (bill.status == BillStatus.VOID) Studio.colors.muted else MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.End),
+                                autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = Studio.type.moneyS.fontSize),
+                            )
                             Spacer(Modifier.height(Studio.space.xxs / 2))
                             StatusPill(pill, color)
                         }
@@ -487,10 +494,10 @@ fun ClientDetailScreen(nav: NavHostController, clientId: String) {
             text = {
                 Text(
                     "${client.name} has ${plural(bookings.size, "booking")} and ${plural(bills.size, "bill")}. " +
-                        "Delete those first to keep your records consistent.",
+                        "Delete those first, then delete the client.",
                 )
             },
-            confirmButton = { TextButton(onClick = { refuseDelete = false }) { Text("OK") } },
+            confirmButton = { TextButton(onClick = { refuseDelete = false }) { Text("Got it") } },
         )
     }
     if (confirmDelete) {
@@ -528,7 +535,12 @@ private fun ClientHero(client: Client, s: ClientStats, modifier: Modifier) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.clip(RoundedCornerShape(Studio.radius.pill)).background(Gradients.onHero)) { Avatar(client.name, size = 48) }
                 Spacer(Modifier.width(Studio.space.sm))
-                Text(client.name, style = MaterialTheme.typography.headlineMedium, color = Gradients.onHero, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                BasicText(
+                    client.name.ifBlank { "Unnamed client" },
+                    style = MaterialTheme.typography.headlineMedium.copy(color = Gradients.onHero),
+                    maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).semantics { heading() },
+                    autoSize = TextAutoSize.StepBased(minFontSize = MaterialTheme.typography.titleMedium.fontSize, maxFontSize = MaterialTheme.typography.headlineMedium.fontSize),
+                )
             }
             Spacer(Modifier.height(Studio.space.lg))
             Text("Billed in total", style = MaterialTheme.typography.titleMedium, color = Gradients.onHeroSoft)
@@ -537,7 +549,7 @@ private fun ClientHero(client: Client, s: ClientStats, modifier: Modifier) {
                 Money.format(s.billed),
                 style = Studio.type.figureHero.copy(color = Gradients.onHero),
                 maxLines = 1,
-                autoSize = TextAutoSize.StepBased(minFontSize = Studio.type.figureM.fontSize, maxFontSize = Studio.type.figureHero.fontSize),
+                autoSize = TextAutoSize.StepBased(minFontSize = 16.sp, maxFontSize = Studio.type.figureHero.fontSize),
             )
             Spacer(Modifier.height(Studio.space.lg))
             Box(Modifier.fillMaxWidth().height(Studio.size.hairline).background(Gradients.onHero.copy(alpha = 0.22f)))
@@ -554,7 +566,10 @@ private fun ClientHero(client: Client, s: ClientStats, modifier: Modifier) {
 @Composable
 private fun HeroMini(value: String, label: String) {
     Column {
-        Text(value, style = Studio.type.figureM, color = Gradients.onHero, maxLines = 1)
+        BasicText(
+            value, style = Studio.type.figureM.copy(color = Gradients.onHero), maxLines = 1,
+            autoSize = TextAutoSize.StepBased(minFontSize = 12.sp, maxFontSize = Studio.type.figureM.fontSize),
+        )
         Text(label, style = MaterialTheme.typography.bodySmall, color = Gradients.onHeroSoft)
     }
 }
@@ -592,7 +607,8 @@ private fun ActionTile(label: String, icon: ImageVector, accent: Accent, modifie
         Spacer(Modifier.height(Studio.space.xs))
         BasicText(
             label, style = MaterialTheme.typography.labelLarge.copy(color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center), maxLines = 1,
-            autoSize = TextAutoSize.StepBased(minFontSize = MaterialTheme.typography.labelSmall.fontSize, maxFontSize = MaterialTheme.typography.labelLarge.fontSize),
+            overflow = TextOverflow.Ellipsis,
+            autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = MaterialTheme.typography.labelLarge.fontSize),
         )
     }
 }
@@ -602,7 +618,7 @@ private fun InfoLine(icon: ImageVector, text: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Icon(icon, null, Modifier.size(Studio.size.iconSmall), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.width(Studio.space.sm))
-        Text(text, style = MaterialTheme.typography.bodyMedium)
+        Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
     }
 }
 
@@ -673,7 +689,7 @@ private fun TemplatesSheet(
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet, containerColor = Studio.colors.card) {
         Column(Modifier.fillMaxWidth().padding(horizontal = Studio.space.gutter).padding(bottom = Studio.space.xl)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(if (picked == null) "Send a message" else picked!!.title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
+                Text(picked?.title ?: "Send a message", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
                 if (picked != null) TextButton(onClick = { picked = null }, modifier = Modifier.heightIn(min = Studio.space.touch)) { Text("Back") }
                 else TextButton(onClick = onManage, modifier = Modifier.heightIn(min = Studio.space.touch)) { Text("Edit templates") }
             }

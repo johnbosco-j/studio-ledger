@@ -6,6 +6,9 @@ import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -157,18 +160,24 @@ internal fun AccentSection(title: String, icon: ImageVector, accent: Accent, mod
 }
 
 /** Gloock section title with optional count and trailing action (matches Home). */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ClientSectionHeader(title: String, meta: String? = null, modifier: Modifier = Modifier, action: (@Composable RowScope.() -> Unit)? = null) {
     Row(
         modifier.fillMaxWidth().heightIn(min = Studio.space.touch).padding(top = Studio.space.md, start = Studio.space.xxs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
-        if (meta != null) {
-            Spacer(Modifier.width(Studio.space.xs))
-            Text(meta, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        // Title + count wrap as a group so a trailing action never squeezes them at 320 dp / 200 % font.
+        FlowRow(
+            Modifier.weight(1f),
+            horizontalArrangement = Arrangement.spacedBy(Studio.space.xs),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
+            if (meta != null) {
+                Text(meta, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
-        Spacer(Modifier.weight(1f))
         if (action != null) action()
     }
 }

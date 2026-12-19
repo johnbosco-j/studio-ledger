@@ -3,6 +3,7 @@ package com.lincyapps.studioledger.ui.clients
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.util.LruCache
@@ -29,7 +30,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.BrokenImage
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Share
@@ -56,6 +60,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -65,6 +70,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.FileProvider
@@ -95,30 +103,47 @@ import java.time.ZoneId
 private object PhotoCache {
     // ~24 MB of decoded bitmaps
     private val cache = object : LruCache<String, ImageBitmap>(24 * 1024 * 1024) {
-        override fun sizeOf(key: String, value: ImageBitmap): Int = value.width * value.height * 4
+        override fun sizeOf(key: String, value: ImageBitmap): Int =
+            runCatching { value.asAndroidBitmap().allocationByteCount }.getOrDefault(value.width * value.height * 4)
     }
     fun get(key: String): ImageBitmap? = cache.get(key)
     fun put(key: String, v: ImageBitmap) { cache.put(key, v) }
 }
 
-/** Decodes [file] so its longer side is roughly [reqPx] (power-of-two inSampleSize). Call off the main thread. */
-private fun decodeSampled(file: File, reqPx: Int): ImageBitmap? = runCatching {
+/** Loading state for a stored photo. [Missing] covers a record whose file was deleted or can't be decoded. */
+private sealed interface PhotoLoad {
+    data object Loading : PhotoLoad
+    data object Missing : PhotoLoad
+    data class Ready(val bitmap: ImageBitmap) : PhotoLoad
+}
+
+/**
+ * Decodes [file] so its longer side is roughly [reqPx] (power-of-two inSampleSize). Call off the main thread.
+ * Thumbnails use RGB_565 to halve memory. Returns null if the file is gone or unreadable.
+ */
+private fun decodeSampled(file: File, reqPx: Int, thumb: Boolean): ImageBitmap? = runCatching {
+    if (!file.isFile) return null
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeFile(file.absolutePath, bounds)
     if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
     var sample = 1
     val longest = maxOf(bounds.outWidth, bounds.outHeight)
-    while (longest / (sample * 2) >= reqPx) sample *= 2
-    val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+    val target = reqPx.coerceAtLeast(1)
+    while (longest / (sample * 2) >= target) sample *= 2
+    val opts = BitmapFactory.Options().apply {
+        inSampleSize = sample
+        if (thumb) inPreferredConfig = Bitmap.Config.RGB_565
+    }
     BitmapFactory.decodeFile(file.absolutePath, opts)?.asImageBitmap()
 }.getOrNull()
 
 @Composable
-private fun rememberPhotoBitmap(file: File, reqPx: Int): ImageBitmap? {
-    val key = file.name + "@" + reqPx
-    val state by produceState(PhotoCache.get(key), key) {
-        if (value == null) {
-            value = withContext(Dispatchers.IO) { decodeSampled(file, reqPx)?.also { PhotoCache.put(key, it) } }
+private fun rememberPhoto(file: File, reqPx: Int, thumb: Boolean = false): PhotoLoad {
+    val key = file.name + "@" + reqPx + if (thumb) "t" else ""
+    val state by produceState<PhotoLoad>(PhotoCache.get(key)?.let { PhotoLoad.Ready(it) } ?: PhotoLoad.Loading, key) {
+        if (value !is PhotoLoad.Ready) {
+            val bmp = withContext(Dispatchers.IO) { decodeSampled(file, reqPx, thumb)?.also { PhotoCache.put(key, it) } }
+            value = if (bmp != null) PhotoLoad.Ready(bmp) else PhotoLoad.Missing
         }
     }
     return state
@@ -153,34 +178,46 @@ internal fun ConsentLabel(c: PhotoConsent, modifier: Modifier = Modifier) {
 
 // ---------------- grid ----------------
 
-/** Grid of private look photos, 3 per row. Rows are laid out manually so it can live inside a LazyColumn. */
+/**
+ * Private look photos, 3 per row, emitted as one LazyColumn item per row so only visible rows are
+ * composed and decoded (a client with hundreds of photos stays light on memory).
+ */
+internal fun LazyListScope.photoGridItems(repo: Repository, photos: List<LookPhoto>, onOpen: (LookPhoto) -> Unit) {
+    val rows = photos.chunked(3)
+    itemsIndexed(rows, key = { _, chunk -> "ph-" + chunk.first().id }) { row, chunk ->
+        PhotoGridRow(repo, chunk, row, onOpen)
+    }
+}
+
 @Composable
-internal fun PhotoGrid(repo: Repository, photos: List<LookPhoto>, onOpen: (LookPhoto) -> Unit, modifier: Modifier = Modifier) {
+private fun PhotoGridRow(repo: Repository, chunk: List<LookPhoto>, row: Int, onOpen: (LookPhoto) -> Unit) {
     val density = LocalDensity.current
-    val cellPx = with(density) { (LocalConfiguration.current.screenWidthDp / 3).coerceAtLeast(120).toDp().roundToPx() }
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(Studio.space.xs)) {
-        photos.chunked(3).forEachIndexed { row, chunk ->
-            Row(horizontalArrangement = Arrangement.spacedBy(Studio.space.xs)) {
-                chunk.forEachIndexed { col, p ->
-                    PhotoThumb(repo, p, cellPx, Modifier.weight(1f).staggerIn(row * 3 + col, p.id)) { onOpen(p) }
-                }
-                repeat(3 - chunk.size) { Spacer(Modifier.weight(1f)) }
-            }
+    val widthDp = LocalConfiguration.current.screenWidthDp.coerceAtMost(Studio.space.maxContent.value.toInt())
+    val cellPx = with(density) { (widthDp / 3).coerceAtLeast(96).dp.roundToPx() }
+    Row(horizontalArrangement = Arrangement.spacedBy(Studio.space.xs)) {
+        chunk.forEachIndexed { col, p ->
+            PhotoThumb(repo, p, cellPx, Modifier.weight(1f).staggerIn(row * 3 + col, p.id)) { onOpen(p) }
         }
+        repeat(3 - chunk.size) { Spacer(Modifier.weight(1f)) }
     }
 }
 
 @Composable
 private fun PhotoThumb(repo: Repository, p: LookPhoto, reqPx: Int, modifier: Modifier, onClick: () -> Unit) {
-    val bmp = rememberPhotoBitmap(repo.photoFile(p), reqPx)
+    val load = rememberPhoto(repo.photoFile(p), reqPx, thumb = true)
+    val desc = listOf("${p.tag.label} photo", dateOf(p.createdAt), if (load is PhotoLoad.Missing) "file missing" else "")
+        .filter { it.isNotBlank() }.joinToString(", ")
     Box(
         modifier.aspectRatio(1f).clip(RoundedCornerShape(Studio.radius.tile)).background(MaterialTheme.colorScheme.surfaceVariant)
             .pressable(onClickLabel = "Open photo", onClick = onClick)
-            .semantics(mergeDescendants = true) { contentDescription = "${p.tag.label} photo, ${dateOf(p.createdAt)}" },
+            .semantics(mergeDescendants = true) { contentDescription = desc },
         contentAlignment = Alignment.Center,
     ) {
-        if (bmp != null) Image(bmp, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-        else CircularProgressIndicator(Modifier.size(Studio.size.icon), strokeWidth = Studio.size.hairline * 2)
+        when (load) {
+            is PhotoLoad.Ready -> Image(load.bitmap, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            PhotoLoad.Loading -> CircularProgressIndicator(Modifier.size(Studio.size.icon), strokeWidth = Studio.size.hairline * 2)
+            PhotoLoad.Missing -> Icon(Icons.Outlined.BrokenImage, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         Box(Modifier.align(Alignment.BottomStart).padding(Studio.space.xxs)) {
             Surface(shape = RoundedCornerShape(Studio.radius.pill), color = Color.Black.copy(alpha = 0.55f)) {
                 Text(
@@ -224,7 +261,7 @@ internal fun PhotoImportProgress(done: Int, total: Int) {
             Row(Modifier.padding(Studio.space.xl), verticalAlignment = Alignment.CenterVertically) {
                 CircularProgressIndicator(progress = { if (total == 0) 0f else done.toFloat() / total })
                 Spacer(Modifier.width(Studio.space.md))
-                Text("Saving photos… $done of $total", style = MaterialTheme.typography.bodyLarge)
+                Text("Saving photos… $done of $total", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f, fill = false))
             }
         }
     }
@@ -234,6 +271,10 @@ internal fun PhotoImportProgress(done: Int, total: Int) {
 
 /** Copies the photo into cache/share and opens the share sheet (image/jpeg via FileProvider). */
 private suspend fun sharePhoto(ctx: Context, file: File) {
+    if (!withContext(Dispatchers.IO) { file.isFile }) {
+        Toast.makeText(ctx, "This photo's file is missing, so it can't be shared. Delete it and add it again.", Toast.LENGTH_LONG).show()
+        return
+    }
     val out = withContext(Dispatchers.IO) {
         runCatching {
             val dir = File(ctx.cacheDir, "share").apply { mkdirs() }
@@ -246,7 +287,10 @@ private suspend fun sharePhoto(ctx: Context, file: File) {
         Toast.makeText(ctx, "Couldn't prepare the photo. Free up some space and try again.", Toast.LENGTH_SHORT).show()
         return
     }
-    val uri: Uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", out)
+    val uri: Uri = runCatching { FileProvider.getUriForFile(ctx, ctx.packageName + ".files", out) }.getOrElse {
+        Toast.makeText(ctx, "Couldn't share this photo. Try again.", Toast.LENGTH_SHORT).show()
+        return
+    }
     val send = Intent(Intent.ACTION_SEND).apply {
         type = "image/jpeg"
         putExtra(Intent.EXTRA_STREAM, uri)
@@ -266,7 +310,7 @@ internal fun PhotoViewer(repo: Repository, photo: LookPhoto, consent: PhotoConse
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     val reqPx = with(density) { LocalConfiguration.current.screenHeightDp.coerceAtLeast(640).toDp().roundToPx() }
-    val bmp = rememberPhotoBitmap(repo.photoFile(photo), reqPx)
+    val load = rememberPhoto(repo.photoFile(photo), reqPx)
     var tag by remember(photo.id) { mutableStateOf(photo.tag) }
     var products by remember(photo.id) { mutableStateOf(photo.productsUsed) }
     var note by remember(photo.id) { mutableStateOf(photo.note) }
@@ -280,11 +324,13 @@ internal fun PhotoViewer(repo: Repository, photo: LookPhoto, consent: PhotoConse
             Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = Studio.space.xxs), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onDismiss) { Icon(Icons.Outlined.Close, contentDescription = "Close photo", tint = Color.White) }
                 Column(Modifier.weight(1f)) {
-                    Text(photo.tag.label, style = MaterialTheme.typography.titleMedium, color = Color.White)
-                    Text(dateOf(photo.createdAt), style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.75f))
+                    Text(photo.tag.label, style = MaterialTheme.typography.titleMedium, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    dateOf(photo.createdAt).takeIf { it.isNotBlank() }?.let {
+                        Text(it, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.75f), maxLines = 1)
+                    }
                 }
-                IconButton(onClick = { scope.launch { sharePhoto(ctx, repo.photoFile(photo)) } }) {
-                    Icon(Icons.Outlined.Share, contentDescription = "Share photo", tint = Color.White)
+                IconButton(onClick = { scope.launch { sharePhoto(ctx, repo.photoFile(photo)) } }, enabled = load !is PhotoLoad.Missing) {
+                    Icon(Icons.Outlined.Share, contentDescription = "Share photo", tint = if (load is PhotoLoad.Missing) Color.White.copy(alpha = 0.38f) else Color.White)
                 }
                 IconButton(onClick = { confirmDelete = true }) {
                     Icon(Icons.Outlined.DeleteOutline, contentDescription = "Delete photo", tint = Color.White)
@@ -303,14 +349,24 @@ internal fun PhotoViewer(repo: Repository, photo: LookPhoto, consent: PhotoConse
                     },
                 contentAlignment = Alignment.Center,
             ) {
-                if (bmp != null) {
+                if (load is PhotoLoad.Ready) {
                     Image(
-                        bmp, contentDescription = "${photo.tag.label} photo. Pinch to zoom.",
+                        load.bitmap, contentDescription = "${photo.tag.label} photo. Pinch or double-tap to zoom.",
                         contentScale = ContentScale.Fit,
                         modifier = Modifier.fillMaxSize().graphicsLayer {
                             scaleX = scale; scaleY = scale; translationX = offset.x; translationY = offset.y
                         },
                     )
+                } else if (load is PhotoLoad.Missing) {
+                    Column(Modifier.padding(Studio.space.xl), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(Icons.Outlined.BrokenImage, contentDescription = null, tint = Color.White.copy(alpha = 0.75f), modifier = Modifier.size(Studio.size.icon * 2))
+                        Spacer(Modifier.height(Studio.space.sm))
+                        Text("Photo file missing", style = MaterialTheme.typography.titleMedium, color = Color.White, textAlign = TextAlign.Center)
+                        Text(
+                            "It may have been removed from this phone. Delete this entry, then add the photo again.",
+                            style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.75f), textAlign = TextAlign.Center,
+                        )
+                    }
                 } else {
                     CircularProgressIndicator(color = Color.White)
                 }
@@ -344,7 +400,7 @@ internal fun PhotoViewer(repo: Repository, photo: LookPhoto, consent: PhotoConse
         }
         if (confirmDelete) {
             ConfirmDialog(
-                title = "Delete this photo?", text = "It will be removed from this phone. This can't be undone.",
+                title = "Delete this photo?", text = "It will be removed from this phone. You can't undo this.",
                 confirm = "Delete", destructive = true,
                 onDismiss = { confirmDelete = false },
                 onConfirm = { onDismiss(); repo.deletePhoto(photo.id) },

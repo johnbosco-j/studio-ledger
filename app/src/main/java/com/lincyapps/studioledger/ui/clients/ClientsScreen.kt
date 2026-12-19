@@ -24,13 +24,13 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Chat
-import androidx.compose.material.icons.filled.Circle
 import androidx.compose.material.icons.outlined.Call
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.People
 import androidx.compose.material.icons.outlined.PersonAdd
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SearchOff
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -56,6 +56,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import com.lincyapps.studioledger.data.Client
@@ -176,8 +177,8 @@ fun ClientsScreen(nav: NavHostController) {
                 }
                 if (list.isEmpty()) {
                     item(key = "none") {
-                        IllustratedEmpty(Icons.Outlined.SearchOff, Accents.slate, "No matches", "No client matches \"${query.trim()}\". Check the spelling or add them.") {
-                            Button(onClick = { nav.go(Routes.clientEdit()) }, modifier = Modifier.heightIn(min = Studio.space.touch)) { Text("Add new client") }
+                        IllustratedEmpty(Icons.Outlined.SearchOff, Accents.slate, "No matches", "No client matches \"${query.trim().take(40)}\". Check the spelling, or add them as a new client.") {
+                            Button(onClick = { nav.go(Routes.clientEdit()) }, modifier = Modifier.heightIn(min = Studio.space.touch)) { Text("Add client") }
                         }
                     }
                 }
@@ -220,7 +221,7 @@ private fun ClientsHero(count: Int, totalDue: Long, owing: Int, modifier: Modifi
                 Money.format(totalDue),
                 style = Studio.type.figureHero.copy(color = Gradients.onHero),
                 maxLines = 1,
-                autoSize = TextAutoSize.StepBased(minFontSize = Studio.type.figureM.fontSize, maxFontSize = Studio.type.figureHero.fontSize),
+                autoSize = TextAutoSize.StepBased(minFontSize = 16.sp, maxFontSize = Studio.type.figureHero.fontSize),
             )
             Spacer(Modifier.height(Studio.space.lg))
             Box(Modifier.fillMaxWidth().height(Studio.size.hairline).background(Gradients.onHero.copy(alpha = 0.22f)))
@@ -236,7 +237,10 @@ private fun ClientsHero(count: Int, totalDue: Long, owing: Int, modifier: Modifi
 @Composable
 private fun HeroFigure(value: String, label: String) {
     Column {
-        Text(value, style = Studio.type.figureM, color = Gradients.onHero, maxLines = 1)
+        BasicText(
+            value, style = Studio.type.figureM.copy(color = Gradients.onHero), maxLines = 1,
+            autoSize = TextAutoSize.StepBased(minFontSize = 12.sp, maxFontSize = Studio.type.figureM.fontSize),
+        )
         Text(label, style = MaterialTheme.typography.bodySmall, color = Gradients.onHeroSoft)
     }
 }
@@ -257,9 +261,10 @@ private fun ClientRow(c: Client, s: ClientStats, onClick: () -> Unit, onWhatsApp
                 Text(c.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 if (c.allergies.isNotBlank()) {
                     Spacer(Modifier.width(Studio.space.xs))
+                    // Shape + colour (not colour alone) so the alert reads without colour vision.
                     Icon(
-                        Icons.Filled.Circle, contentDescription = "Has allergies",
-                        tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(Studio.space.xs + Studio.space.xxs / 2),
+                        Icons.Outlined.WarningAmber, contentDescription = "Has allergies",
+                        tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(Studio.size.iconSmall),
                     )
                 }
             }
@@ -270,7 +275,7 @@ private fun ClientRow(c: Client, s: ClientStats, onClick: () -> Unit, onWhatsApp
                 maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
             if (s.due > 0) {
-                Text("${Money.format(s.due)} due", style = Studio.type.moneyS, color = Studio.colors.owed)
+                Text("${Money.format(s.due)} due", style = Studio.type.moneyS, color = Studio.colors.owed, maxLines = 2)
             } else if (s.bookings > 0) {
                 Text(plural(s.bookings, "booking"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }

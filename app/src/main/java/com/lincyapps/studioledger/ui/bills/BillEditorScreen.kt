@@ -408,6 +408,16 @@ fun BillEditorScreen(nav: NavHostController, billId: String?, type: BillType, cl
                             )
                         }
                     }
+                    Spacer(Modifier.height(Studio.space.sm))
+                    Field(
+                        bill.location, { bill = bill.copy(location = it) }, "Location (printed on the bill)",
+                        placeholder = "Venue or client's area", singleLine = false,
+                    )
+                    Spacer(Modifier.height(Studio.space.sm))
+                    Row(horizontalArrangement = Arrangement.spacedBy(Studio.space.sm)) {
+                        com.lincyapps.studioledger.ui.components.TimeField(bill.startMin, { bill = bill.copy(startMin = it) }, "Start getting ready", Modifier.weight(1f))
+                        com.lincyapps.studioledger.ui.components.TimeField(bill.readyByMin, { bill = bill.copy(readyByMin = it) }, "Ready by", Modifier.weight(1f))
+                    }
                 }
             }
 
@@ -643,7 +653,10 @@ fun BillEditorScreen(nav: NavHostController, billId: String?, type: BillType, cl
             clients = data.clients,
             onDismiss = { showClientPicker = false },
             onPick = { c ->
-                bill = bill.copy(clientId = c.id, placeOfSupplyStateCode = c.stateCode)
+                bill = bill.copy(
+                    clientId = c.id, placeOfSupplyStateCode = c.stateCode,
+                    location = bill.location.ifBlank { listOf(c.address, c.city).filter { it.isNotBlank() }.joinToString(", ") },
+                )
                 showClientPicker = false
             },
             onCreate = { name, phone ->

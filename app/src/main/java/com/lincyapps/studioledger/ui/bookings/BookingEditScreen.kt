@@ -509,11 +509,11 @@ private fun EventEditor(
 
             Row(horizontalArrangement = Arrangement.spacedBy(Studio.space.sm)) {
                 TimeField(event.startMin, { m -> onChange { it.copy(startMin = m) } }, "Start", Modifier.weight(1f))
-                TimeField(event.endMin, { m -> onChange { it.copy(endMin = m) } }, "End", Modifier.weight(1f))
+                TimeField(event.endMin, { m -> onChange { it.copy(endMin = m) } }, "Ready by", Modifier.weight(1f))
             }
             val s = event.startMin; val en = event.endMin
             if (s != null && en != null && en <= s) {
-                Text("End time must be after the start time. Pick a later end.", style = MaterialTheme.typography.bodySmall, color = Studio.colors.owed)
+                Text("Ready-by time must be after the start time.", style = MaterialTheme.typography.bodySmall, color = Studio.colors.owed)
             }
 
             Field(event.venue, { v -> onChange { it.copy(venue = v) } }, "Venue", leading = Icons.Outlined.Place, placeholder = "Hall, hotel or home address")

@@ -50,6 +50,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -290,7 +292,12 @@ private fun PackageCard(p: ServicePackage, byId: Map<String, ServiceItem>, modif
                 Spacer(Modifier.width(Studio.space.sm))
                 Text(p.name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.width(Studio.space.xs))
-                Text(Money.format(p.ratePaise), style = Studio.type.figureM, color = Accents.peacock.fg(), maxLines = 1)
+                BasicText(
+                    Money.format(p.ratePaise), maxLines = 1,
+                    style = Studio.type.figureM.copy(color = Accents.peacock.fg()),
+                    autoSize = TextAutoSize.StepBased(minFontSize = Studio.type.moneyS.fontSize, maxFontSize = Studio.type.figureM.fontSize),
+                    modifier = Modifier.widthIn(max = Studio.size.chart),
+                )
             }
             if (p.description.isNotBlank()) Text(p.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = Studio.space.xs))
             if (p.components.isNotEmpty()) {
@@ -432,7 +439,7 @@ private fun PackageSheet(initial: ServicePackage, services: List<ServiceItem>, o
                 val q = qty[s.id] ?: 0
                 Row(Modifier.fillMaxWidth().padding(vertical = Studio.space.xxs), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(s.name, style = MaterialTheme.typography.bodyMedium, color = if (q > 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(s.name, style = MaterialTheme.typography.bodyMedium, color = if (q > 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Text(Money.format(s.ratePaise), style = MaterialTheme.typography.bodySmall.merge(MoneyStyle), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     IconButton(onClick = { if (q <= 1) qty.remove(s.id) else qty[s.id] = q - 1 }, enabled = q > 0) { Icon(Icons.Outlined.Remove, "One less ${s.name}") }

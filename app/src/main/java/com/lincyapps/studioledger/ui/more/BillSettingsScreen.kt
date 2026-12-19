@@ -122,7 +122,7 @@ fun BillSettingsScreen(nav: NavHostController) {
 
     fun save() {
         if (errInv != null || errQt != null || errRc != null || validityErr != null || prefixErr != null) {
-            context.toast(prefixErr ?: "Please fix the highlighted fields"); return
+            context.toast(prefixErr ?: "Fix the fields marked in red, then save"); return
         }
         val latest = repo.data.value.settings
         val ids = repo.data.value.policies.map { it.id }.toSet()
@@ -256,10 +256,22 @@ fun BillSettingsScreen(nav: NavHostController) {
 }
 
 @Composable
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 private fun PreviewLine(label: String, value: String) {
-    Row(Modifier.fillMaxWidth().padding(vertical = Studio.space.xxs), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-        Text(value, style = MaterialTheme.typography.titleSmall.merge(MoneyStyle), color = MaterialTheme.colorScheme.primary)
+    // The number moves under its label when space runs out, and shrinks rather than splitting "INV/26-27/0001".
+    androidx.compose.foundation.layout.FlowRow(
+        Modifier.fillMaxWidth().padding(vertical = Studio.space.xxs),
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(end = Studio.space.sm))
+        androidx.compose.foundation.text.BasicText(
+            value, maxLines = 1,
+            style = MaterialTheme.typography.titleSmall.merge(MoneyStyle).copy(color = MaterialTheme.colorScheme.primary),
+            autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(
+                minFontSize = MaterialTheme.typography.labelSmall.fontSize,
+                maxFontSize = MaterialTheme.typography.titleSmall.fontSize,
+            ),
+        )
     }
 }
 

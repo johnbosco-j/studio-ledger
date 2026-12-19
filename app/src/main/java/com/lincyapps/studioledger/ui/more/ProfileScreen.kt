@@ -58,6 +58,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -211,13 +214,18 @@ fun ProfileScreen(nav: NavHostController) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(Studio.space.sm), verticalArrangement = Arrangement.spacedBy(Studio.space.sm)) {
                     ACCENT_SWATCHES.forEach { (label, c) ->
                         val selected = accent == c
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        // Whole swatch + name is one 48 dp radio target, announced with its colour name.
+                        Column(
+                            Modifier.widthIn(min = Studio.space.touch)
+                                .selectable(selected = selected, role = Role.RadioButton, onClick = { accent = c })
+                                .padding(Studio.space.xxs),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
                             Box(
                                 Modifier.size(Studio.size.avatar).clip(CircleShape).background(Color(c))
-                                    .border(if (selected) 3.dp else 0.dp, if (selected) MaterialTheme.colorScheme.onSurface else Color.Transparent, CircleShape)
-                                    .clickable { accent = c },
+                                    .border(if (selected) 3.dp else 0.dp, if (selected) MaterialTheme.colorScheme.onSurface else Color.Transparent, CircleShape),
                                 contentAlignment = Alignment.Center,
-                            ) { if (selected) Icon(Icons.Outlined.Check, "$label selected", tint = Color.White, modifier = Modifier.size(20.dp)) }
+                            ) { if (selected) Icon(Icons.Outlined.Check, null, tint = Color.White, modifier = Modifier.size(20.dp)) }
                             Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
@@ -290,13 +298,13 @@ private fun ImagePickTile(
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Surface(
             onClick = onPick, shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), modifier = Modifier.fillMaxWidth().height(110.dp),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), modifier = Modifier.fillMaxWidth().heightIn(min = 110.dp),
         ) {
-            Box(contentAlignment = Alignment.Center) {
+            Box(Modifier.heightIn(min = 110.dp), contentAlignment = Alignment.Center) {
                 when {
                     busy -> CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 3.dp)
-                    bmp != null -> Image(bmp, label, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().background(Color.White).padding(Studio.space.xs))
-                    else -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    bmp != null -> Image(bmp, label, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxWidth().height(110.dp).background(Color.White).padding(Studio.space.xs))
+                    else -> Column(Modifier.padding(Studio.space.xs), horizontalAlignment = Alignment.CenterHorizontally) {
                         Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
                         Spacer(Modifier.height(Studio.space.xxs))
                         Text("Add $label".lowercase().replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)

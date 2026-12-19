@@ -196,7 +196,7 @@ fun EnquiriesScreen(nav: NavHostController) {
                 }
                 item(key = "pipeline") {
                     Column(Modifier.staggerIn(1, "pipeline")) {
-                        SectionTitle("Pipeline", meta = if (filter == null) "Tap a stage to filter" else "Showing ${EnquiryStatus.valueOf(filter!!).label.lowercase()}", action = {
+                        SectionTitle("Pipeline", meta = filter?.let { f -> EnquiryStatus.entries.firstOrNull { it.name == f } }?.let { "Showing ${it.label.lowercase()}" } ?: "Tap a stage to filter", action = {
                             if (filter != null) TextButton(onClick = { filter = null }) { Text("Show all") }
                         })
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(Studio.space.xs), verticalArrangement = Arrangement.spacedBy(Studio.space.xs)) {
@@ -208,7 +208,7 @@ fun EnquiriesScreen(nav: NavHostController) {
                 }
                 if (grouped.isEmpty()) {
                     item(key = "none") {
-                        Text("No enquiries at this stage.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(Studio.space.md))
+                        Text("No enquiries at this stage. Tap Show all to see the rest.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(Studio.space.md))
                     }
                 }
                 var idx = 2
@@ -335,14 +335,14 @@ fun EnquiryEditScreen(nav: NavHostController, enquiryId: String?) {
     }
 
     fun validate(): Boolean {
-        nameError = if (name.isBlank()) "Please enter the client's name" else null
+        nameError = if (name.isBlank()) "Enter the client's name" else null
         val d = phone.filter { it.isDigit() }
-        phoneError = if (phone.isNotBlank() && d.length < 10) "Phone number looks too short" else null
+        phoneError = if (phone.isNotBlank() && d.length < 10) "Enter a 10-digit mobile number" else null
         return nameError == null && phoneError == null
     }
 
     fun save(silent: Boolean = false): Enquiry? {
-        if (!validate()) { context.toast("Please fix the highlighted fields"); return null }
+        if (!validate()) { context.toast("Fix the fields marked in red, then save"); return null }
         val e = current()
         repo.upsertEnquiry(e)
         if (!silent) context.toast(if (isSaved) "Enquiry updated" else "Enquiry saved")
@@ -417,21 +417,26 @@ fun EnquiryEditScreen(nav: NavHostController, enquiryId: String?) {
                         Avatar(name.ifBlank { "?" }, size = 44)
                         Spacer(Modifier.width(Studio.space.sm))
                         Column(Modifier.weight(1f)) {
-                            Text(name.ifBlank { "Unnamed" }, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(
-                                "Added ${Dates.format(java.time.Instant.ofEpochMilli(saved!!.createdAt).atZone(java.time.ZoneId.systemDefault()).toLocalDate().toEpochDay())}",
-                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                            Text(name.ifBlank { "Unnamed" }, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            saved?.createdAt?.takeIf { it > 0 }?.let { at ->
+                                Text(
+                                    "Added ${Dates.format(java.time.Instant.ofEpochMilli(at).atZone(java.time.ZoneId.systemDefault()).toLocalDate().toEpochDay())}",
+                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
                         StatusPill(status.label, status.accent().fg())
                     }
                     if (phone.isNotBlank()) {
                         Spacer(Modifier.height(Studio.space.sm))
-                        Row(horizontalArrangement = Arrangement.spacedBy(Studio.space.xs)) {
-                            OutlinedButton(onClick = { Share.call(context, phone) }, modifier = Modifier.weight(1f)) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(Studio.space.xs), verticalArrangement = Arrangement.spacedBy(Studio.space.xs)) {
+                            OutlinedButton(onClick = { Share.call(context, phone) }, modifier = Modifier.weight(1f).heightIn(min = Studio.space.touch)) {
                                 Icon(Icons.Outlined.Call, null, modifier = Modifier.size(Studio.size.iconSmall)); Spacer(Modifier.width(Studio.space.xxs)); Text("Call")
                             }
-                            OutlinedButton(onClick = { Share.whatsappText(context, phone, "Hi ${name.trim().split(" ").first()}, ") }, modifier = Modifier.weight(1f)) {
+                            OutlinedButton(
+                                onClick = { Share.whatsappText(context, phone, name.trim().split(Regex("\\s+")).firstOrNull()?.takeIf { it.isNotBlank() }?.let { "Hi $it, " } ?: "Hi, ") },
+                                modifier = Modifier.weight(1f).heightIn(min = Studio.space.touch),
+                            ) {
                                 Icon(Icons.AutoMirrored.Outlined.Chat, null, modifier = Modifier.size(Studio.size.iconSmall), tint = Studio.colors.paid); Spacer(Modifier.width(Studio.space.xxs)); Text("WhatsApp")
                             }
                         }
@@ -451,10 +456,10 @@ fun EnquiryEditScreen(nav: NavHostController, enquiryId: String?) {
             TitledCard("Occasion") {
                 ChoiceChips(OCCASIONS, occasion.ifBlank { null }, { it }, { occasion = if (occasion == it) "" else it })
                 Spacer(Modifier.height(Studio.space.sm))
-                Row(horizontalArrangement = Arrangement.spacedBy(Studio.space.xs)) {
-                    DateField(desired, { desired = it }, "Desired date", Modifier.weight(1f), clearable = true)
-                    MoneyField(budget, { budget = it }, "Budget", Modifier.weight(1f))
-                }
+                // Stacked: side by side, the labels and ₹ amounts clip on small phones at large text.
+                DateField(desired, { desired = it }, "Event date", clearable = true)
+                Spacer(Modifier.height(Studio.space.xs))
+                MoneyField(budget, { budget = it }, "Client's budget")
             }
 
             TitledCard("Source") {
@@ -486,18 +491,18 @@ fun EnquiryEditScreen(nav: NavHostController, enquiryId: String?) {
                 TitledCard("Next step") {
                     val linkedBill = saved?.linkedBillId?.let { repo.bill(it) }
                     val linkedBooking = saved?.linkedBookingId?.let { repo.booking(it) }
-                    FilledTonalButton(onClick = { convertToQuote() }, modifier = Modifier.fillMaxWidth()) {
+                    FilledTonalButton(onClick = { convertToQuote() }, modifier = Modifier.fillMaxWidth().heightIn(min = Studio.space.touch)) {
                         Icon(Icons.Outlined.RequestQuote, null, modifier = Modifier.size(Studio.size.iconSmall)); Spacer(Modifier.width(Studio.space.xs))
                         Text(if (linkedBill != null) "Open quotation ${linkedBill.number ?: "(draft)"}" else "Convert to quotation")
                     }
                     Spacer(Modifier.height(Studio.space.xs))
-                    Button(onClick = { convertToBooking() }, modifier = Modifier.fillMaxWidth()) {
+                    Button(onClick = { convertToBooking() }, modifier = Modifier.fillMaxWidth().heightIn(min = Studio.space.touch)) {
                         Icon(Icons.Outlined.EventAvailable, null, modifier = Modifier.size(Studio.size.iconSmall)); Spacer(Modifier.width(Studio.space.xs))
                         Text(if (linkedBooking != null) "Open booking" else "Convert to booking")
                     }
                     if (status != EnquiryStatus.LOST && status != EnquiryStatus.WON) {
                         Spacer(Modifier.height(Studio.space.xs))
-                        OutlinedButton(onClick = { confirmLost = true }, modifier = Modifier.fillMaxWidth()) {
+                        OutlinedButton(onClick = { confirmLost = true }, modifier = Modifier.fillMaxWidth().heightIn(min = Studio.space.touch)) {
                             Icon(Icons.Outlined.ThumbDown, null, modifier = Modifier.size(Studio.size.iconSmall)); Spacer(Modifier.width(Studio.space.xs)); Text("Mark lost")
                         }
                     }

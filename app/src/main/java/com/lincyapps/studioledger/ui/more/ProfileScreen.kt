@@ -132,6 +132,27 @@ fun ProfileScreen(nav: NavHostController) {
             } else context.toast("Couldn't read that image — try another one")
         }
     }
+    var drawSig by remember { mutableStateOf(false) }
+    if (drawSig) {
+        com.lincyapps.studioledger.ui.components.SignaturePadSheet(
+            title = "Draw your signature", hint = "It is added to every bill and receipt automatically.",
+            onDismiss = { drawSig = false },
+            onSave = { bmp ->
+                drawSig = false
+                scope.launch {
+                    val path = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        com.lincyapps.studioledger.ui.components.saveSignaturePng(bmp, File(repo.brandDir, "signature.png"))
+                    }
+                    if (path != null) {
+                        sigPath = path; sigStamp++
+                        repo.saveProfile(repo.data.value.profile.copy(signaturePath = path))
+                        repo.saveSettings(repo.data.value.settings.copy(showSignature = true))
+                        context.toast("Signature saved")
+                    } else context.toast("Couldn't save the signature. Try again.")
+                }
+            },
+        )
+    }
     val pickSig = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) scope.launch {
             busySig = true
@@ -207,7 +228,13 @@ fun ProfileScreen(nav: NavHostController) {
                     )
                 }
                 Spacer(Modifier.height(Studio.space.xs))
-                Text("Tip: a square logo and a signature on white paper look best on the PDF.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                androidx.compose.material3.OutlinedButton(onClick = { drawSig = true }, modifier = Modifier.fillMaxWidth()) {
+                    androidx.compose.material3.Icon(Icons.Outlined.Draw, null)
+                    Spacer(Modifier.width(Studio.space.xs))
+                    Text(if (sigPath == null) "Draw your signature" else "Draw a new signature")
+                }
+                Spacer(Modifier.height(Studio.space.xs))
+                Text("Your signature is added to every bill automatically. A photo of a signature on white paper works too — the paper is removed.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(Studio.space.sm))
                 Text("Accent colour (bills & PDF)", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(Studio.space.xs))

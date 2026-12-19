@@ -12,6 +12,9 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.outlined.CloudOff
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.outlined.Savings
 import androidx.compose.material.icons.outlined.ShoppingBag
 import androidx.compose.material.icons.outlined.TaskAlt
@@ -229,6 +232,12 @@ fun HomeScreen(nav: NavHostController) {
                     onProfile = { nav.go(Routes.PROFILE) },
                 )
             }
+            item(key = "ask") {
+                AskBar(
+                    Modifier.padding(start = gutter, end = gutter, bottom = Studio.space.lg).staggerIn(0, "ask"),
+                    onType = { nav.go(Routes.assistant()) }, onVoice = { nav.go(Routes.assistant(voice = true)) },
+                )
+            }
             item(key = "hero") {
                 CollectHero(dash, Modifier.padding(horizontal = gutter).staggerIn(0, "hero")) { nav.go(Routes.BILLS) }
             }
@@ -334,6 +343,26 @@ fun HomeScreen(nav: NavHostController) {
 }
 
 // ---------------- pieces ----------------
+
+/** Entry to the on-device assistant: type or speak a command instead of tapping through screens. */
+@Composable
+private fun AskBar(modifier: Modifier, onType: () -> Unit, onVoice: () -> Unit) {
+    Row(
+        modifier.fillMaxWidth().heightIn(min = Studio.size.fab).clip(RoundedCornerShape(Studio.radius.pill)).background(Studio.colors.card)
+            .pressable(onClickLabel = "Open assistant", onClick = onType).padding(start = Studio.space.md, end = Studio.space.xxs),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Outlined.AutoAwesome, null, tint = MaterialTheme.colorScheme.primary)
+        Spacer(Modifier.width(Studio.space.sm))
+        Text(
+            "Type or say: bill Priya bridal 20000…", style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+        )
+        Box(Modifier.size(Studio.space.touch).clip(CircleShape).background(Gradients.hero).pressable(onClickLabel = "Speak a command", onClick = onVoice), contentAlignment = Alignment.Center) {
+            Icon(Icons.Outlined.Mic, contentDescription = "Speak a command", tint = Gradients.onHero)
+        }
+    }
+}
 
 @Composable
 private fun Header(date: String, title: String, onProfile: () -> Unit) {

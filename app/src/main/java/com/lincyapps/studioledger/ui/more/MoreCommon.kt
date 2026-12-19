@@ -77,10 +77,13 @@ internal suspend fun importBrandImage(context: Context, uri: Uri, dir: File, fil
                 val f = maxPx.toFloat() / longest
                 Bitmap.createScaledBitmap(decoded, (decoded.width * f).roundToInt().coerceAtLeast(1), (decoded.height * f).roundToInt().coerceAtLeast(1), true)
             } else decoded
+            // A photographed signature: drop the paper, keep the ink, so it sits cleanly on the PDF.
+            val finalBmp = if (fileName.startsWith("signature")) com.lincyapps.studioledger.ui.components.cleanSignaturePhoto(scaled) else scaled
             dir.mkdirs()
             val out = File(dir, fileName)
             val tmp = File(dir, "$fileName.tmp")
-            tmp.outputStream().use { scaled.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            tmp.outputStream().use { finalBmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            if (finalBmp !== scaled) finalBmp.recycle()
             if (!tmp.renameTo(out)) { tmp.copyTo(out, overwrite = true); tmp.delete() }
             if (scaled !== decoded) scaled.recycle()
             decoded.recycle()

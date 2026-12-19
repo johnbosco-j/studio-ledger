@@ -282,6 +282,8 @@ data class Bill(
     val location: String = "",       // client / event location printed on the bill
     val startMin: Int? = null,       // getting-ready start time (minutes from midnight)
     val readyByMin: Int? = null,     // ready-by time
+    val clientSignaturePath: String? = null,  // client's on-phone signature (transparent PNG in filesDir/signatures)
+    val clientSignedAt: Long? = null,         // epoch millis
     val lines: List<BillLine> = emptyList(),
     val discountMode: DiscountMode = DiscountMode.NONE,
     val discountValue: Long = 0,

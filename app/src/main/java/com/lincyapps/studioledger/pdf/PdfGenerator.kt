@@ -64,7 +64,8 @@ object PdfGenerator {
     fun bill(context: Context, data: AppData, bill: Bill): File = billWithInfo(context, data, bill).first
 
     fun billWithInfo(context: Context, data: AppData, bill: Bill): Pair<File, FitResult> {
-        val assets = Assets.load(data)
+        initFonts(context)
+        val assets = Assets.load(data, bill)
         try {
             val s = BillSpec(data, bill, assets)
             val plan = fit(s)
@@ -101,7 +102,8 @@ object PdfGenerator {
     }
 
     fun receipt(context: Context, data: AppData, bill: Bill, payment: Payment): File {
-        val assets = Assets.load(data)
+        initFonts(context)
+        val assets = Assets.load(data, bill)
         try {
             val s = BillSpec(data, bill, assets)
             val doc = PdfDocument()
@@ -167,7 +169,7 @@ object PdfGenerator {
         val gap: Float, val grand: Float, val sig: Float,
     )
 
-    private val NORMAL = Tier("Normal", 9.5f, 7.5f, 5f, 56f, 18f, 16f, 8f, 7f, 7.5f, 8, 6, 4, false, 3, 14f, 12f, 40f)
+    private val NORMAL = Tier("Normal", 9.5f, 7.5f, 6.5f, 56f, 18f, 16f, 8f, 7f, 7.5f, 8, 6, 4, false, 3, 18f, 12f, 44f)
     private val COMPACT = Tier("Compact", 8.5f, 7f, 3f, 48f, 16f, 14.5f, 7.5f, 6.5f, 7f, 4, 4, 2, false, 2, 10f, 11f, 34f)
     private val DENSE = Tier("Dense", 7.5f, 6.5f, 2f, 40f, 14f, 13f, 7f, 6f, 6.5f, 2, 2, 0, true, 2, 7f, 10f, 28f)
 
@@ -198,13 +200,14 @@ object PdfGenerator {
 
     // ---------------------------------------------------------------- data for a render
 
-    private class Assets(val logo: Bitmap?, val signature: Bitmap?) {
-        fun recycle() { logo?.recycle(); signature?.recycle() }
+    private class Assets(val logo: Bitmap?, val signature: Bitmap?, val clientSignature: Bitmap? = null) {
+        fun recycle() { logo?.recycle(); signature?.recycle(); clientSignature?.recycle() }
 
         companion object {
-            fun load(data: AppData) = Assets(
+            fun load(data: AppData, bill: Bill) = Assets(
                 decode(data.profile.logoPath, 360),
                 if (data.settings.showSignature) decode(data.profile.signaturePath, 480) else null,
+                decode(bill.clientSignaturePath, 480),
             )
 
             private fun decode(path: String?, maxPx: Int): Bitmap? = runCatching {
@@ -253,16 +256,33 @@ object PdfGenerator {
     private val GREY = 0xFF7A808C.toInt()
     private val BLUE = 0xFF2F6FB5.toInt()
 
-    private val REGULAR: Typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
-    private val BOLD: Typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-    private val ITALIC: Typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.ITALIC)
-    private val MEDIUM: Typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-    private val SERIF_BI: Typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD_ITALIC)
+    // Brand faces (bundled, OFL): Bricolage Grotesque for text, Gloock for the display lines.
+    // Fall back to system faces if a font can't load.
+    private var REGULAR: Typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+    private var BOLD: Typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+    private var ITALIC: Typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.ITALIC)
+    private var MEDIUM: Typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+    private var SERIF_BI: Typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD_ITALIC)
+    private var DISPLAY: Typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
+    @Volatile private var fontsReady = false
+
+    private fun initFonts(context: Context) {
+        if (fontsReady) return
+        runCatching {
+            val reg = androidx.core.content.res.ResourcesCompat.getFont(context, com.lincyapps.studioledger.R.font.bricolage_regular)
+            val bold = androidx.core.content.res.ResourcesCompat.getFont(context, com.lincyapps.studioledger.R.font.bricolage_bold)
+            val disp = androidx.core.content.res.ResourcesCompat.getFont(context, com.lincyapps.studioledger.R.font.gloock_regular)
+            if (reg != null) { REGULAR = reg; MEDIUM = reg; ITALIC = Typeface.create(reg, Typeface.ITALIC) }
+            if (bold != null) BOLD = bold
+            if (disp != null) { DISPLAY = disp; SERIF_BI = disp }
+        }
+        fontsReady = true
+    }
 
     private fun alpha(c: Int, a: Float): Int = (c and 0x00FFFFFF) or ((a * 255).toInt().coerceIn(0, 255) shl 24)
     private fun m(p: Long) = Money.format(p, alwaysDecimals = true)
 
-    private enum class F { REG, BOLD, MED, ITAL, SERIF }
+    private enum class F { REG, BOLD, MED, ITAL, SERIF, DISPLAY }
 
     /** Draws when [c] is non-null; otherwise only measures. All functions return heights in pt. */
     private class Pen(val c: Canvas?) {
@@ -270,7 +290,7 @@ object PdfGenerator {
             TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
                 textSize = size
                 this.color = color
-                typeface = when (font) { F.REG -> REGULAR; F.BOLD -> BOLD; F.MED -> MEDIUM; F.ITAL -> ITALIC; F.SERIF -> SERIF_BI }
+                typeface = when (font) { F.REG -> REGULAR; F.BOLD -> BOLD; F.MED -> MEDIUM; F.ITAL -> ITALIC; F.SERIF -> SERIF_BI; F.DISPLAY -> DISPLAY }
                 letterSpacing = spacing
                 if (tnum) fontFeatureSettings = "tnum"
             }
@@ -382,12 +402,12 @@ object PdfGenerator {
         val rightW = 180f
         val leftW = CW - textX - rightW - 12f
         var y = y0
-        y += p.text(prof.name.ifBlank { "Your Studio" }, t.bizName, textX, y, leftW, F.BOLD, s.accent, maxLines = 2)
+        y += p.text(prof.name.ifBlank { "Your Studio" }, t.bizName + 2f, textX, y, leftW, F.DISPLAY, s.accent, maxLines = 2)
         if (prof.tagline.isNotBlank()) {
             y += 1f
             y += p.text(prof.tagline, t.small + 0.5f, textX, y, leftW, F.ITAL, MUTED, maxLines = 1)
         }
-        y += 3f
+        y += 5f
         val place = listOf(prof.city, prof.stateName).filter { it.isNotBlank() }.joinToString(", ")
         val addr = listOf(prof.address.replace("\n", ", "), place).filter { it.isNotBlank() }.joinToString(", ")
         if (addr.isNotBlank()) y += p.text(addr, t.small, textX, y, leftW, color = INK2, maxLines = 2)
@@ -396,7 +416,7 @@ object PdfGenerator {
         if (contact.isNotBlank()) y += p.text(contact, t.small, textX, y, leftW, color = INK2, maxLines = 1)
 
         var ry = y0 + 1f
-        ry += p.text(title, t.title, CW - rightW, ry, rightW, F.BOLD, INK, R, 1, 0.08f)
+        ry += p.text(title, t.title + 2f, CW - rightW, ry, rightW, F.DISPLAY, INK, R, 1, 0.04f)
         if (!subtitle.isNullOrBlank()) {
             ry += 2f
             ry += p.text(subtitle, t.small + 0.5f, CW - rightW, ry, rightW, F.BOLD, s.accent, R, 1, tnum = true)
@@ -406,7 +426,7 @@ object PdfGenerator {
             ry += p.text("GSTIN  " + prof.gstin.uppercase(), t.small, CW - rightW, ry, rightW, F.MED, INK2, R, 1, 0.03f)
         }
         val h = maxOf(y - y0, logoH, ry - y0)
-        val ruleY = y0 + h + if (t === NORMAL) 9f else 6f
+        val ruleY = y0 + h + if (t === NORMAL) 12f else 7f
         p.rect(0f, ruleY, CW, ruleY + 2f, s.accent)
         return ruleY + 2f - y0
     }
@@ -418,7 +438,7 @@ object PdfGenerator {
         val lw = min(82f, w * 0.45f)
         val lh = p.text(label, t.small, x, y, lw, color = MUTED, maxLines = 1)
         val vh = p.text(value, t.small + 0.5f, x + lw, y, w - lw, if (bold) F.MED else F.REG, valueColor, R, 2, tnum = true)
-        return max(lh, vh) + 2f
+        return max(lh, vh) + if (t.pad >= 5f) 3.5f else 2f
     }
 
     /** Two equal-height bordered boxes side by side. Each content lambda returns its height. */
@@ -622,7 +642,7 @@ object PdfGenerator {
         val gh = p.layout("₹0", p.paint(t.grand, F.BOLD), 100f).height + 2 * gp
         p.rect(tx, y, CW, y + gh, alpha(s.accent, 0.12f), 4f)
         p.text("Grand Total", t.grand, tx + 8f, y + gp, totW * 0.5f, F.BOLD, INK, maxLines = 1)
-        p.text(m(tt.grandTotal), t.grand, tx + totW * 0.35f, y + gp, totW * 0.65f - 8f, F.BOLD, s.accent, R, 1, tnum = true)
+        p.text(m(tt.grandTotal), t.grand + 2f, tx + totW * 0.35f, y + gp - 1f, totW * 0.65f - 8f, F.DISPLAY, s.accent, R, 1, tnum = true)
         y += gh + 3f
 
         if (s.isQuote && s.settings.advancePercent in 1..100 && tt.grandTotal > 0) {
@@ -722,40 +742,56 @@ object PdfGenerator {
         return h
     }
 
-    /** Footer measured/drawn at [y0]. */
+    /** Footer measured/drawn at [y0]: thank-you note, optional client signature, owner signature. */
     private fun footer(p: Pen, s: BillSpec, t: Tier, y0: Float): Float {
         val prof = s.profile
-        val rightW = 170f
-        // left: thank you + note
-        var ly = y0 + 6f
-        ly += p.text("Thank you!", t.body + 3f, 0f, ly, CW - rightW - 20f, F.SERIF, s.accent, maxLines = 1)
-        if (prof.footerNote.isNotBlank()) {
-            ly += 2f
-            ly += p.text(prof.footerNote.trim(), t.small, 0f, ly, CW - rightW - 20f, color = MUTED, maxLines = 2)
-        }
-        // right: signature
-        var ry = y0
-        val sig = s.assets.signature
-        val sigBoxW = 120f * (t.sig / 40f)
-        if (sig != null && s.settings.showSignature) {
-            val r = min(sigBoxW / sig.width, t.sig / sig.height)
-            val w = sig.width * r
-            val h = sig.height * r
-            val cx = CW - rightW / 2f
-            p.bitmap(sig, RectF(cx - w / 2f, ry + (t.sig - h), cx + w / 2f, ry + t.sig))
-            ry += t.sig + 2f
-        } else {
-            ry += t.sig * 0.6f
-        }
-        p.line(CW - rightW + 15f, ry, CW - 15f, ry, INK2, 0.6f)
-        ry += 3f
-        ry += p.text("Authorised signatory", t.small, CW - rightW, ry, rightW, F.MED, INK, C, 1)
-        val signer = prof.signerName.ifBlank { prof.name }
-        if (signer.isNotBlank()) ry += p.text(signer, t.fine + 0.5f, CW - rightW, ry, rightW, color = MUTED, align = C, maxLines = 1)
+        val colW = 160f
+        val client = s.assets.clientSignature
+        val sigBoxW = 130f * (t.sig / 44f)
 
-        var y = max(ly, ry) + 8f
+        /** One signature column: image (if any) above a rule, label, then a small caption. */
+        fun sigColumn(x: Float, bmp: Bitmap?, label: String, caption: String?): Float {
+            var ry = y0
+            if (bmp != null) {
+                val r = min(sigBoxW / bmp.width, t.sig / bmp.height)
+                val w = bmp.width * r
+                val h = bmp.height * r
+                val cx = x + colW / 2f
+                p.bitmap(bmp, RectF(cx - w / 2f, ry + (t.sig - h), cx + w / 2f, ry + t.sig))
+                ry += t.sig + 3f
+            } else ry += t.sig * 0.6f
+            p.line(x + 12f, ry, x + colW - 12f, ry, INK2, 0.6f)
+            ry += 4f
+            ry += p.text(label, t.small, x, ry, colW, F.MED, INK, C, 1)
+            if (!caption.isNullOrBlank()) ry += p.text(caption, t.fine + 0.5f, x, ry, colW, color = MUTED, align = C, maxLines = 1)
+            return ry - y0
+        }
+
+        val signer = prof.signerName.ifBlank { prof.name }
+        val ownerH = sigColumn(CW - colW, s.assets.signature, "Authorised signatory", signer.ifBlank { null })
+        val leftW: Float
+        val clientH: Float
+        if (client != null) {
+            val signed = s.bill.clientSignedAt?.let { "Signed on " + java.text.SimpleDateFormat("dd MMM yyyy", java.util.Locale.ENGLISH).format(java.util.Date(it)) }
+            val who = s.client?.name?.ifBlank { null }
+            clientH = sigColumn(0f, client, "Client signature", listOfNotNull(who, signed).joinToString(" · ").ifBlank { null })
+            leftW = CW - 2 * colW - 24f
+        } else {
+            clientH = 0f
+            leftW = CW - colW - 20f
+        }
+        // thank-you note: left column, or the centre when the client has signed
+        val lx = if (client != null) colW + 12f else 0f
+        var ly = y0 + 8f
+        ly += p.text("Thank you!", t.body + 5f, lx, ly, leftW, F.DISPLAY, s.accent, align = if (client != null) C else L, maxLines = 1)
+        if (prof.footerNote.isNotBlank()) {
+            ly += 3f
+            ly += p.text(prof.footerNote.trim(), t.small, lx, ly, leftW, color = MUTED, align = if (client != null) C else L, maxLines = 2)
+        }
+
+        var y = y0 + maxOf(ownerH, clientH, ly - y0) + 10f
         p.line(0f, y, CW, y, RULE, 0.5f)
-        y += 3f
+        y += 4f
         y += p.text("Computer-generated document.", 6.5f, 0f, y, CW, color = FAINT, align = C, maxLines = 1)
         return y - y0
     }

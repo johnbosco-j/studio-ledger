@@ -125,7 +125,7 @@ private val EXAMPLES = listOf(
 
 // ------------------------------------------------------------------ screen
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun AssistantScreen(nav: NavHostController, startVoice: Boolean) {
     val repo = LocalRepo.current
@@ -383,7 +383,7 @@ private fun ResultCard(r: ActionResult, onOpenBill: (String) -> Unit, onShareBil
 }
 
 /** Editable summary of what the parser understood. Nothing is saved until "Save". */
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 private fun ConfirmCard(m: Msg.Confirm, clients: List<com.lincyapps.studioledger.data.Client>, onCancel: () -> Unit, onSave: (ParsedCommand, String?) -> Unit) {
     var cmd by remember(m.id) { mutableStateOf(m.cmd) }
@@ -531,7 +531,7 @@ private fun ItemEditor(it: ItemDraft, onChange: (ItemDraft) -> Unit) {
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 private fun MethodChips(selected: PayMethod?, onPick: (PayMethod) -> Unit) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(Studio.space.xs)) {

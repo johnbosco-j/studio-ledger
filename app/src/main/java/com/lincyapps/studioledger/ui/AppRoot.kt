@@ -95,6 +95,7 @@ object Routes {
     const val BACKUP = "backup"
     const val ONBOARDING = "onboarding"
     const val EXPENSES = "expenses"
+    fun assistant(voice: Boolean = false) = "assistant?voice=$voice"
     const val POLICIES = "policies"
     const val TEMPLATES = "templates"
     fun expenseEdit(id: String? = null, bookingId: String? = null) = "expenseEdit?id=${id.orEmpty()}&bookingId=${bookingId.orEmpty()}"
@@ -195,6 +196,10 @@ fun AppRoot() {
             composable(Routes.PROFILE) { ProfileScreen(nav) }
             composable(Routes.BILL_SETTINGS) { BillSettingsScreen(nav) }
             composable(Routes.BACKUP) { BackupScreen(nav) }
+            composable(
+                "assistant?voice={voice}",
+                arguments = listOf(navArgument("voice") { type = NavType.BoolType; defaultValue = false }),
+            ) { e -> com.lincyapps.studioledger.ui.assistant.AssistantScreen(nav, e.arguments?.getBoolean("voice") == true) }
             composable(Routes.EXPENSES) { com.lincyapps.studioledger.ui.more.ExpensesScreen(nav) }
             composable(Routes.POLICIES) { com.lincyapps.studioledger.ui.more.PoliciesScreen(nav) }
             composable(Routes.TEMPLATES) { com.lincyapps.studioledger.ui.more.TemplatesScreen(nav) }

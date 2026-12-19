@@ -80,6 +80,7 @@ import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.Payments
 import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.outlined.Print
+import androidx.compose.material.icons.outlined.Draw
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.Verified
@@ -213,6 +214,7 @@ fun BillDetailScreen(nav: NavHostController, billId: String) {
     var issueErrors by remember { mutableStateOf<List<String>>(emptyList()) }
     var busy by remember { mutableStateOf(false) }
     var burst by remember { mutableStateOf<String?>(null) }
+    var signOpen by remember { mutableStateOf(false) }
     var afterBurst by remember { mutableStateOf<(() -> Unit)?>(null) }
 
     // Regenerate the PDF whenever anything printed on it changes.
@@ -358,6 +360,7 @@ fun BillDetailScreen(nav: NavHostController, billId: String) {
                         }
                     },
                     hasBooking = bill.bookingId != null && data.bookings.any { it.id == bill.bookingId },
+                    onClientSign = { signOpen = true },
                 )
             }
 
@@ -421,6 +424,24 @@ fun BillDetailScreen(nav: NavHostController, billId: String) {
                 }
             }
         }
+    }
+    if (signOpen) {
+        val b0 = repo.bill(billId)
+        com.lincyapps.studioledger.ui.components.SignaturePadSheet(
+            title = "Client signature",
+            hint = "Hand the phone to your client. Their signature is printed on this ${if (b0?.type == BillType.QUOTATION) "quotation" else "bill"}.",
+            onDismiss = { signOpen = false },
+            onSave = { bmp ->
+                signOpen = false
+                val f = java.io.File(java.io.File(ctx.filesDir, "signatures"), "$billId.png")
+                val path = com.lincyapps.studioledger.ui.components.saveSignaturePng(bmp, f)
+                val cur = repo.bill(billId)
+                if (path != null && cur != null) {
+                    repo.saveBill(cur.copy(clientSignaturePath = path, clientSignedAt = System.currentTimeMillis()))
+                    burst = "Signed"
+                } else Toast.makeText(ctx, "Couldn't save the signature. Try again.", Toast.LENGTH_SHORT).show()
+            },
+        )
     }
     SuccessBurst(message = burst.orEmpty(), visible = burst != null) {
         burst = null
@@ -673,6 +694,7 @@ private fun ActionsGrid(
     bill: Bill, totals: BillTotals, hasBooking: Boolean,
     onSharePdf: () -> Unit, onWhatsAppPdf: () -> Unit, onWhatsAppMsg: () -> Unit, onPrint: () -> Unit,
     onRecordPayment: () -> Unit, onReminder: () -> Unit, onConvertInvoice: () -> Unit, onConvertBooking: () -> Unit,
+    onClientSign: () -> Unit = {},
 ) {
     val isQuote = bill.type == BillType.QUOTATION
     val live = bill.status != BillStatus.VOID
@@ -683,6 +705,7 @@ private fun ActionsGrid(
         add(Action("WhatsApp PDF", Icons.Outlined.Share, Accents.peacock, onWhatsAppPdf))
         add(Action("WhatsApp text", Icons.AutoMirrored.Outlined.Chat, Accents.rose, onWhatsAppMsg))
         add(Action("Print", Icons.Outlined.Print, Accents.slate, onPrint))
+        if (live) add(Action(if (bill.clientSignaturePath != null) "Client re-sign" else "Client signs", Icons.Outlined.Draw, Accents.plum, onClientSign))
         if (!isQuote && live && totals.balance > 0) add(Action("Send reminder", Icons.Outlined.NotificationsActive, Accents.haldi, onReminder))
         if (isQuote && live) add(Action(if (hasBooking) "Open booking" else "Make booking", Icons.Outlined.EventAvailable, Accents.clay, onConvertBooking))
     }

@@ -73,8 +73,10 @@ data class BillSettings(
     val nextQuoteNo: Int = 1,
     val nextReceiptNo: Int = 1,
     val padWidth: Int = 4,
-    val resetMode: ResetMode = ResetMode.NEVER,
+    val resetMode: ResetMode = ResetMode.FINANCIAL_YEAR,   // Indian accounting year (April–March) by default
     val lastResetKey: String = "",
+    val periodCounters: Map<String, Int> = emptyMap(),     // "INVOICE|25-26" -> next number for past periods
+    val advancePercent: Int = 25,                          // suggested advance to confirm a booking (0 = off)
     val gstEnabled: Boolean = false,
     val gstRateBp: Int = 1800,
     val gstInclusive: Boolean = false,

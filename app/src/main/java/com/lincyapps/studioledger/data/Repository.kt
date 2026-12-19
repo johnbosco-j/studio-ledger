@@ -141,10 +141,11 @@ class Repository(private val context: Context) {
     fun issueBill(b: Bill): Bill {
         var issued = b
         update { d ->
-            var s = resetIfNeeded(d.settings, LocalDate.ofEpochDay(b.issueDate))
+            var s = d.settings
             val now = System.currentTimeMillis()
             if (b.number == null) {
-                val (num, s2) = nextNumber(s, b.type, LocalDate.ofEpochDay(b.issueDate))
+                val series = if (b.type == BillType.INVOICE) Numbering.Series.INVOICE else Numbering.Series.QUOTE
+                val (num, s2) = Numbering.allocate(d, s, series, LocalDate.ofEpochDay(b.issueDate))
                 s = s2
                 issued = b.copy(number = num)
             }
@@ -162,10 +163,10 @@ class Repository(private val context: Context) {
         var out: Bill? = null
         update { d ->
             val bill = d.bills.firstOrNull { it.id == billId } ?: return@update d
-            var s = resetIfNeeded(d.settings, LocalDate.ofEpochDay(p.date))
+            var s = d.settings
             var pay = p
-            if (p.kind != PayKind.TRIAL_CREDIT && p.receiptNo == null) {
-                val (num, s2) = nextReceipt(s, LocalDate.ofEpochDay(p.date)); s = s2
+            if (p.kind != PayKind.TRIAL_CREDIT && p.receiptNo == null && p.amountPaise > 0) {
+                val (num, s2) = Numbering.allocate(d, s, Numbering.Series.RECEIPT, LocalDate.ofEpochDay(p.date)); s = s2
                 pay = p.copy(receiptNo = num)
             }
             val nb = bill.copy(payments = bill.payments + pay, updatedAt = System.currentTimeMillis())
@@ -360,47 +361,18 @@ class Repository(private val context: Context) {
         return d.policies.firstOrNull { it.id == id }?.text ?: d.profile.defaultTerms
     }
 
-    // ---------- numbering ----------
-    private fun fyKey(date: LocalDate): String {
+    // ---------- numbering (see Numbering.kt) ----------
+    fun formatNumber(s: BillSettings, prefix: String, seq: Int, date: LocalDate): String = Numbering.format(s, prefix, seq, date)
+
+    /** Financial year label for a date, e.g. "FY 2026-27". */
+    fun financialYearLabel(date: LocalDate = LocalDate.now()): String {
         val start = if (date.monthValue >= 4) date.year else date.year - 1
-        return "%02d-%02d".format(start % 100, (start + 1) % 100)
+        return "FY $start-${(start + 1) % 100}"
     }
 
-    private fun periodKey(s: BillSettings, date: LocalDate): String = when (s.resetMode) {
-        ResetMode.NEVER -> ""
-        ResetMode.FINANCIAL_YEAR -> fyKey(date)
-        ResetMode.CALENDAR_YEAR -> date.year.toString()
-    }
-
-    private fun resetIfNeeded(s: BillSettings, date: LocalDate): BillSettings {
-        val key = periodKey(s, date)
-        if (s.resetMode == ResetMode.NEVER || key == s.lastResetKey) return s
-        // first use in a new period → restart all series at 1
-        return if (s.lastResetKey.isEmpty()) s.copy(lastResetKey = key)
-        else s.copy(lastResetKey = key, nextInvoiceNo = 1, nextQuoteNo = 1, nextReceiptNo = 1)
-    }
-
-    fun formatNumber(s: BillSettings, prefix: String, seq: Int, date: LocalDate): String {
-        val padded = seq.toString().padStart(s.padWidth.coerceIn(1, 8), '0')
-        val key = periodKey(s, date)
-        return if (key.isEmpty()) "$prefix-$padded" else "$prefix/$key/$padded"
-    }
-
-    private fun nextNumber(s: BillSettings, type: BillType, date: LocalDate): Pair<String, BillSettings> = when (type) {
-        BillType.INVOICE -> formatNumber(s, s.invoicePrefix, s.nextInvoiceNo, date) to s.copy(nextInvoiceNo = s.nextInvoiceNo + 1)
-        BillType.QUOTATION -> formatNumber(s, s.quotePrefix, s.nextQuoteNo, date) to s.copy(nextQuoteNo = s.nextQuoteNo + 1)
-    }
-
-    private fun nextReceipt(s: BillSettings, date: LocalDate): Pair<String, BillSettings> =
-        formatNumber(s, s.receiptPrefix, s.nextReceiptNo, date) to s.copy(nextReceiptNo = s.nextReceiptNo + 1)
-
-    fun previewNextNumber(type: BillType): String {
-        val s = data.value.settings
-        val today = LocalDate.now()
-        return when (type) {
-            BillType.INVOICE -> formatNumber(s, s.invoicePrefix, s.nextInvoiceNo, today)
-            BillType.QUOTATION -> formatNumber(s, s.quotePrefix, s.nextQuoteNo, today)
-        }
+    fun previewNextNumber(type: BillType, date: LocalDate = LocalDate.now()): String {
+        val d = data.value
+        return Numbering.allocate(d, d.settings, if (type == BillType.INVOICE) Numbering.Series.INVOICE else Numbering.Series.QUOTE, date).first
     }
 
     // ---------- seed ----------

@@ -62,7 +62,7 @@ data class BusinessProfile(
 )
 
 const val DEFAULT_TERMS =
-    "Booking is confirmed only after the advance is received. The advance is non-refundable but can move to a new date once if we are told at least 7 days ahead. The remaining balance is to be paid on or before the event day. Travel beyond city limits is charged separately."
+    "Booking is confirmed only after the advance is received. The advance is non-refundable but can move to a new date once if we are told at least 7 days ahead. The remaining balance is to be paid before makeup starts on the event day. Travel, stay and food are charged separately."
 
 @Serializable
 data class BillSettings(
@@ -279,6 +279,9 @@ data class Bill(
     val sourceQuoteId: String? = null,
     val convertedToId: String? = null,
     val title: String = "",          // occasion / subject
+    val location: String = "",       // client / event location printed on the bill
+    val startMin: Int? = null,       // getting-ready start time (minutes from midnight)
+    val readyByMin: Int? = null,     // ready-by time
     val lines: List<BillLine> = emptyList(),
     val discountMode: DiscountMode = DiscountMode.NONE,
     val discountValue: Long = 0,

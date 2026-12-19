@@ -447,9 +447,10 @@ object PdfGenerator {
             val contact = listOf(cl.phone, cl.email).filter { it.isNotBlank() }.joinToString("  ·  ")
             if (contact.isNotBlank()) y += p.text(contact, t.small, x, y, w, color = INK2, maxLines = 1)
             val addr = listOf(cl.address.replace("\n", ", "), cl.city).filter { it.isNotBlank() }.joinToString(", ")
-            if (addr.isNotBlank()) y += p.text(addr, t.small, x, y, w, color = INK2, maxLines = 2)
+            if (addr.isNotBlank() && s.bill.location.isBlank()) y += p.text(addr, t.small, x, y, w, color = INK2, maxLines = 2)
             if (cl.gstin.isNotBlank()) y += p.text("GSTIN: " + cl.gstin.uppercase(), t.small, x, y, w, F.MED, INK2, maxLines = 1)
         }
+        if (s.bill.location.isNotBlank()) y += p.text("Location: " + s.bill.location.replace("\n", ", "), t.small, x, y, w, F.MED, INK2, maxLines = 2)
         if (s.bill.gstEnabled) {
             val code = s.bill.placeOfSupplyStateCode.ifBlank { cl?.stateCode.orEmpty() }.ifBlank { s.profile.stateCode }
             if (code.isNotBlank()) {
@@ -482,6 +483,10 @@ object PdfGenerator {
         y += kv(p, "Date", Dates.format(b.issueDate), t, x, y, w)
         b.dueDate?.let { y += kv(p, if (s.isQuote) "Valid until" else "Due date", Dates.format(it), t, x, y, w) }
         if (b.title.isNotBlank()) y += kv(p, "Occasion", b.title, t, x, y, w)
+        if (b.startMin != null || b.readyByMin != null) {
+            val txt = listOfNotNull(b.startMin?.let { "Start " + Dates.time(it) }, b.readyByMin?.let { "Ready by " + Dates.time(it) }).joinToString("  →  ")
+            y += kv(p, "Getting ready", txt, t, x, y, w)
+        }
         val evs = s.booking?.events.orEmpty()
         val ev = evs.minByOrNull { it.date }
         if (ev != null) {
@@ -495,7 +500,7 @@ object PdfGenerator {
     /** Items table. Returns height. */
     private fun itemsTable(p: Pen, s: BillSpec, t: Tier, y0: Float, keep: Int): Float {
         val lines = s.bill.lines
-        val showDisc = s.anyLineDisc
+        val showDisc = true   // artists asked for the discount column on every bill
         val numW = 24f; val qtyW = 36f; val rateW = 72f; val discW = if (showDisc) 56f else 0f; val amtW = 80f
         val descW = CW - numW - qtyW - rateW - discW - amtW
         val xNum = 0f; val xDesc = numW; val xQty = xDesc + descW; val xRate = xQty + qtyW; val xDisc = xRate + rateW; val xAmt = xDisc + discW
@@ -595,9 +600,9 @@ object PdfGenerator {
             y += max(lh, vh) + 2 * rp
         }
         row("Subtotal", m(tt.subtotal))
-        if (tt.billDiscount > 0) {
-            val lbl = if (b.discountMode == DiscountMode.PCT) "Discount (${Money.bpToText(b.discountValue)}%)" else "Discount"
-            row(lbl, "−" + m(tt.billDiscount), valueColor = RED)
+        run {
+            val lbl = if (b.discountMode == DiscountMode.PCT && tt.billDiscount > 0) "Discount (${Money.bpToText(b.discountValue)}%)" else "Discount"
+            row(lbl, if (tt.billDiscount > 0) "−" + m(tt.billDiscount) else m(0), valueColor = if (tt.billDiscount > 0) RED else INK2)
         }
         if (b.gstEnabled && b.gstRateBp > 0) {
             row(if (b.gstInclusive) "Taxable value (incl. GST)" else "Taxable value", m(tt.taxable))
@@ -629,8 +634,11 @@ object PdfGenerator {
             val received = b.payments.filter { it.kind != PayKind.TRIAL_CREDIT && it.amountPaise > 0 }
             val refunded = -b.payments.filter { it.amountPaise < 0 }.sumOf { it.amountPaise }
             if (received.isNotEmpty()) {
-                val methods = received.map { it.method.label }.distinct().joinToString(", ")
-                row(if (methods.isNotBlank()) "Paid ($methods)" else "Paid", "−" + m(received.sumOf { it.amountPaise }), valueColor = GREEN)
+                val adv = received.filter { it.kind == PayKind.ADVANCE }
+                val rest = received.filter { it.kind != PayKind.ADVANCE }
+                fun methods(l: List<com.lincyapps.studioledger.data.Payment>) = l.map { it.upiApp?.takeIf { a -> it.method == com.lincyapps.studioledger.data.PayMethod.UPI && a.isNotBlank() } ?: it.method.label }.distinct().joinToString(", ")
+                if (adv.isNotEmpty()) row("Advance received (${methods(adv)})", "−" + m(adv.sumOf { it.amountPaise }), valueColor = GREEN)
+                if (rest.isNotEmpty()) row(if (adv.isNotEmpty()) "Paid later (${methods(rest)})" else "Paid (${methods(rest)})", "−" + m(rest.sumOf { it.amountPaise }), valueColor = GREEN)
             }
             if (refunded > 0) row("Refunded", "+" + m(refunded), valueColor = RED)
             p.line(tx, y + 1f, CW, y + 1f, RULE, 0.6f)

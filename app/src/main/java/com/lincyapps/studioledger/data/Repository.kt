@@ -234,6 +234,9 @@ class Repository(private val context: Context) {
         val bill = Bill(
             id = newId(), type = BillType.INVOICE, issueDate = Dates.today(), clientId = bk.clientId, bookingId = bk.id,
             title = bk.title.ifBlank { bk.events.firstOrNull()?.occasion ?: "" }, lines = lines,
+            location = bk.events.minByOrNull { it.date }?.venue?.ifBlank { null } ?: listOf(client?.address.orEmpty(), client?.city.orEmpty()).filter { it.isNotBlank() }.joinToString(", "),
+            startMin = bk.events.minByOrNull { it.date }?.startMin,
+            readyByMin = bk.events.minByOrNull { it.date }?.endMin,
             gstEnabled = s.gstEnabled, gstRateBp = s.gstRateBp, gstInclusive = s.gstInclusive,
             placeOfSupplyStateCode = client?.stateCode ?: "", roundOff = s.roundOffEnabled,
             payments = payments, terms = d.profile.defaultTerms, notes = bk.notes,

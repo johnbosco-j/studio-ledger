@@ -7,6 +7,29 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.material.icons.outlined.CloudOff
+import androidx.compose.material.icons.outlined.Savings
+import androidx.compose.material.icons.outlined.ShoppingBag
+import androidx.compose.material.icons.outlined.TaskAlt
+import androidx.compose.material.icons.outlined.WbSunny
+import com.lincyapps.studioledger.ui.components.AccentTile
+import com.lincyapps.studioledger.ui.components.HeroCard
+import com.lincyapps.studioledger.ui.components.StatusPill
+import com.lincyapps.studioledger.ui.components.SwipeAction
+import com.lincyapps.studioledger.ui.components.SwipeRow
+import com.lincyapps.studioledger.ui.components.pressable
+import com.lincyapps.studioledger.ui.components.reducedMotion
+import com.lincyapps.studioledger.ui.components.staggerIn
+import com.lincyapps.studioledger.ui.theme.Accent
+import com.lincyapps.studioledger.ui.theme.Accents
+import com.lincyapps.studioledger.ui.theme.Gradients
+import com.lincyapps.studioledger.ui.theme.bg
+import com.lincyapps.studioledger.ui.theme.fg
+import com.lincyapps.studioledger.ui.theme.isNight
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -110,6 +133,9 @@ private data class Dashboard(
     val bars: List<MonthBar>,
     val dues: List<DueItem>,
     val followUps: List<Enquiry>,
+    val spentMonth: Long,
+    val daysSinceBackup: Long?,     // null = never backed up
+    val hasAnyData: Boolean,
 )
 
 private fun buildDashboard(d: AppData, todayEpoch: Long): Dashboard {
@@ -162,6 +188,9 @@ private fun buildDashboard(d: AppData, todayEpoch: Long): Dashboard {
         followUps = d.enquiries.filter {
             (it.status == EnquiryStatus.NEW || it.status == EnquiryStatus.FOLLOW_UP) && it.followUpDate != null && it.followUpDate <= todayEpoch
         }.sortedBy { it.followUpDate },
+        spentMonth = d.expenses.filter { YearMonth.from(LocalDate.ofEpochDay(it.date)) == thisMonth }.sumOf { it.amountPaise },
+        daysSinceBackup = d.settings.lastBackupAt.takeIf { it > 0 }?.let { (System.currentTimeMillis() - it) / 86_400_000L },
+        hasAnyData = d.bills.isNotEmpty() || d.bookings.isNotEmpty() || d.clients.isNotEmpty(),
     )
 }
 
@@ -185,6 +214,8 @@ fun HomeScreen(nav: NavHostController) {
     val dash = remember(data, todayEpoch) { buildDashboard(data, todayEpoch) }
     val who = data.profile.ownerName.trim().split(" ").firstOrNull().orEmpty()
     val gutter = Studio.space.gutter
+    val backupDue = dash.hasAnyData && data.settings.backupReminderDays > 0 &&
+        (dash.daysSinceBackup == null || dash.daysSinceBackup >= data.settings.backupReminderDays)
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
         LazyColumn(
@@ -194,15 +225,20 @@ fun HomeScreen(nav: NavHostController) {
             item(key = "head") {
                 Header(
                     date = LocalDate.now().format(longDate),
-                    title = if (who.isBlank()) greeting() else "${greeting()}, $who",
+                    title = if (who.isBlank()) greeting() else "${greeting()},\n$who",
                     onProfile = { nav.go(Routes.PROFILE) },
                 )
             }
             item(key = "hero") {
-                CollectHero(dash, Modifier.padding(horizontal = gutter)) { nav.go(Routes.BILLS) }
+                CollectHero(dash, Modifier.padding(horizontal = gutter).staggerIn(0, "hero")) { nav.go(Routes.BILLS) }
             }
             item(key = "quick") {
-                QuickRow(nav, Modifier.padding(start = gutter, end = gutter, top = Studio.space.lg))
+                QuickRow(nav, Modifier.padding(start = gutter, end = gutter, top = Studio.space.xl).staggerIn(1, "quick"))
+            }
+            if (backupDue) {
+                item(key = "backup") {
+                    BackupNudge(dash.daysSinceBackup, Modifier.padding(start = gutter, end = gutter, top = Studio.space.lg).staggerIn(2, "backup")) { nav.go(Routes.BACKUP) }
+                }
             }
 
             // Today
@@ -210,6 +246,7 @@ fun HomeScreen(nav: NavHostController) {
             if (dash.today.isEmpty()) {
                 item(key = "today-empty") {
                     QuietEmpty(
+                        icon = Icons.Outlined.WbSunny, accent = Accents.haldi,
                         text = "Nothing booked today.",
                         action = "Add booking",
                         onAction = { nav.go(Routes.bookingEdit(date = todayEpoch)) },
@@ -218,15 +255,14 @@ fun HomeScreen(nav: NavHostController) {
             } else {
                 dash.today.forEachIndexed { i, t ->
                     item(key = "t-${t.booking.id}-${t.event.id}") {
-                        if (i > 0) Hairline()
-                        TodayRow(
+                        TodayCard(
                             t,
+                            modifier = Modifier.padding(horizontal = gutter, vertical = Studio.space.xxs).staggerIn(i + 2, t.event.id),
                             onOpen = { nav.go(Routes.bookingDetail(t.booking.id)) },
                             onBill = {
                                 val id = t.invoice?.id ?: repo.invoiceFromBooking(t.booking.id)
                                 if (id != null) nav.go(if (t.invoice?.status == BillStatus.ISSUED) Routes.billDetail(id) else Routes.billEdit(billId = id))
                             },
-                            onWa = { Share.whatsappText(context, t.client?.phone, "") },
                         )
                     }
                 }
@@ -237,16 +273,16 @@ fun HomeScreen(nav: NavHostController) {
                 SectionHeader("Waiting for payment", null, action = if (dash.dues.isNotEmpty()) "See all" else null) { nav.go(Routes.BILLS) }
             }
             if (dash.dues.isEmpty()) {
-                item(key = "dues-empty") { QuietEmpty(text = "Everyone has paid. Nice.") }
+                item(key = "dues-empty") { QuietEmpty(icon = Icons.Outlined.TaskAlt, accent = Accents.mehendi, text = "Everyone has paid. Nice.") }
             } else {
                 dash.dues.forEachIndexed { i, due ->
                     item(key = "d-${due.bill.id}") {
-                        if (i > 0) Hairline(inset = Studio.space.gutter + Studio.size.avatar + Studio.space.sm)
-                        DueRow(
-                            due,
-                            onOpen = { nav.go(Routes.billDetail(due.bill.id)) },
-                            onRemind = { Share.whatsappText(context, due.client?.phone, WhatsAppText.balanceReminder(repo.data.value, due.bill)) },
-                        )
+                        val remind = { Share.whatsappText(context, due.client?.phone, WhatsAppText.balanceReminder(repo.data.value, due.bill)) }
+                        Box(Modifier.staggerIn(i + 3, due.bill.id)) {
+                            SwipeRow(end = SwipeAction("Remind", Icons.AutoMirrored.Outlined.Chat, Accents.mehendi, remind)) {
+                                DueRow(due, onOpen = { nav.go(Routes.billDetail(due.bill.id)) }, onRemind = remind)
+                            }
+                        }
                     }
                 }
             }
@@ -256,7 +292,6 @@ fun HomeScreen(nav: NavHostController) {
                 item(key = "fu-h") { SectionHeader("Call back today", plural(dash.followUps.size, "enquiry", "enquiries")) }
                 dash.followUps.forEachIndexed { i, e ->
                     item(key = "f-${e.id}") {
-                        if (i > 0) Hairline(inset = Studio.space.gutter + Studio.size.avatar + Studio.space.sm)
                         FollowUpRow(e, todayEpoch, onOpen = { nav.go(Routes.enquiryEdit(e.id)) }, onWa = {
                             Share.whatsappText(context, e.phone, "Hi ${e.name.split(" ").first()}, ")
                         })
@@ -264,21 +299,31 @@ fun HomeScreen(nav: NavHostController) {
                 }
             }
 
-            // Ahead + chart
-            item(key = "ahead-h") { SectionHeader("Coming up", null) }
-            item(key = "ahead") {
+            // This month: money in vs out
+            item(key = "month-h") { SectionHeader("This month", null) }
+            item(key = "month") {
                 Row(Modifier.padding(horizontal = gutter), horizontalArrangement = Arrangement.spacedBy(Studio.space.sm)) {
                     FactTile(
-                        Modifier.weight(1f),
-                        value = dash.upcoming.toString(),
-                        label = "Bookings in the next 30 days",
-                        sub = dash.nextUpcoming?.let { "Next on ${Dates.short(it)}" },
-                    ) { nav.go(Routes.CALENDAR) }
+                        Modifier.weight(1f), Icons.Outlined.Savings, Accents.mehendi,
+                        value = Money.format(dash.collectedMonth - dash.spentMonth),
+                        label = "Profit",
+                        sub = "${Money.format(dash.collectedMonth)} in, ${Money.format(dash.spentMonth)} spent",
+                    ) { nav.go(Routes.EXPENSES) }
                     FactTile(
-                        Modifier.weight(1f),
+                        Modifier.weight(1f), Icons.Outlined.EventAvailable, Accents.peacock,
+                        value = dash.upcoming.toString(),
+                        label = "Bookings ahead",
+                        sub = dash.nextUpcoming?.let { "Next on ${Dates.short(it)}" } ?: "Next 30 days",
+                    ) { nav.go(Routes.CALENDAR) }
+                }
+            }
+            if (dash.openQuotes > 0) {
+                item(key = "quotes") {
+                    FactTile(
+                        Modifier.padding(start = gutter, end = gutter, top = Studio.space.sm), Icons.Outlined.RequestQuote, Accents.plum,
                         value = dash.openQuotes.toString(),
                         label = "Quotes waiting for a reply",
-                        sub = if (dash.openQuotes > 0) "Worth ${Money.format(dash.openQuotesValue)}" else null,
+                        sub = "Worth ${Money.format(dash.openQuotesValue)}",
                     ) { nav.go(Routes.BILLS) }
                 }
             }
@@ -287,7 +332,6 @@ fun HomeScreen(nav: NavHostController) {
         }
     }
 }
-
 
 // ---------------- pieces ----------------
 
@@ -298,90 +342,106 @@ private fun Header(date: String, title: String, onProfile: () -> Unit) {
         verticalAlignment = Alignment.Top,
     ) {
         Column(Modifier.weight(1f).padding(top = Studio.space.xxs)) {
-            Text(date, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(date, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
             Spacer(Modifier.height(Studio.space.xxs))
-            Text(title, style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onBackground, modifier = Modifier.semantics { heading() })
+            Text(title, style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.onBackground, modifier = Modifier.semantics { heading() })
         }
         IconButton(onClick = onProfile) { Icon(Icons.Outlined.Storefront, contentDescription = "Business profile") }
     }
 }
 
-/** The one hero figure: money still to collect. */
+/** The one hero: money still to collect, on the wedding-night gradient. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CollectHero(d: Dashboard, modifier: Modifier, onOpen: () -> Unit) {
-    val c = Studio.colors
     val clear = d.toCollect == 0L
-    Surface(
-        onClick = onOpen,
-        modifier = modifier.fillMaxWidth().semantics(mergeDescendants = true) {
+    HeroCard(
+        modifier = modifier.semantics(mergeDescendants = true) {
             contentDescription = if (clear) "Nothing to collect. Received this month ${Money.format(d.collectedMonth)}."
             else "To collect ${Money.format(d.toCollect)} from ${plural(d.dueClients, "client")}. Received this month ${Money.format(d.collectedMonth)}."
         },
-        shape = RoundedCornerShape(Studio.radius.card),
-        color = c.card,
-        border = androidx.compose.foundation.BorderStroke(Studio.size.hairline, c.rule),
+        onClick = onOpen, onClickLabel = "Open bills",
     ) {
-        Column(Modifier.padding(Studio.space.lg)) {
-            Text("To collect", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.height(Studio.space.xxs))
-            androidx.compose.foundation.text.BasicText(
+        Column(Modifier.padding(Studio.space.xl)) {
+            Text(if (clear) "All collected" else "To collect", style = MaterialTheme.typography.titleMedium, color = Gradients.onHeroSoft)
+            Spacer(Modifier.height(Studio.space.xs))
+            BasicText(
                 Money.format(d.toCollect),
-                style = Studio.type.figureXL.copy(color = if (clear) c.figure else c.owed),
+                style = Studio.type.figureHero.copy(color = Gradients.onHero),
                 maxLines = 1,
-                autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = Studio.type.figureM.fontSize, maxFontSize = Studio.type.figureXL.fontSize),
+                autoSize = TextAutoSize.StepBased(minFontSize = Studio.type.figureM.fontSize, maxFontSize = Studio.type.figureHero.fontSize),
             )
+            Spacer(Modifier.height(Studio.space.xxs))
             Text(
                 when {
                     clear -> "No one owes you money right now."
-                    d.overdueCount > 0 -> "From ${plural(d.dueClients, "client")}, ${d.overdueCount} past due date"
+                    d.overdueCount > 0 -> "From ${plural(d.dueClients, "client")} · ${d.overdueCount} past due"
                     else -> "From ${plural(d.dueClients, "client")}"
                 },
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodyMedium, color = Gradients.onHeroSoft,
             )
+            Spacer(Modifier.height(Studio.space.lg))
+            Box(Modifier.fillMaxWidth().height(Studio.size.hairline).background(Gradients.onHero.copy(alpha = 0.22f)))
             Spacer(Modifier.height(Studio.space.md))
-            HorizontalDivider(color = c.rule)
-            Spacer(Modifier.height(Studio.space.sm))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(Studio.space.xl), verticalArrangement = Arrangement.spacedBy(Studio.space.xs)) {
-                MiniFigure("Received this month", d.collectedMonth, c.paid)
-                MiniFigure("Billed this month", d.billedMonth, c.figure)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Studio.space.xxl), verticalArrangement = Arrangement.spacedBy(Studio.space.sm)) {
+                MiniFigure("Received this month", d.collectedMonth)
+                MiniFigure("Billed this month", d.billedMonth)
             }
         }
     }
 }
 
 @Composable
-private fun MiniFigure(label: String, paise: Long, color: androidx.compose.ui.graphics.Color) {
+private fun MiniFigure(label: String, paise: Long) {
     Column {
-        Text(Money.format(paise), style = Studio.type.figureM, color = color, maxLines = 1)
-        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(Money.format(paise), style = Studio.type.figureM, color = Gradients.onHero, maxLines = 1)
+        Text(label, style = MaterialTheme.typography.bodySmall, color = Gradients.onHeroSoft)
     }
 }
 
 @Composable
 private fun QuickRow(nav: NavHostController, modifier: Modifier) {
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Studio.space.xs)) {
-        QuickButton("Quote", Icons.Outlined.RequestQuote, Modifier.weight(1f)) { nav.go(Routes.billEdit(type = BillType.QUOTATION)) }
-        QuickButton("Booking", Icons.Outlined.EventAvailable, Modifier.weight(1f)) { nav.go(Routes.bookingEdit()) }
-        QuickButton("Enquiry", Icons.Outlined.PersonSearch, Modifier.weight(1f)) { nav.go(Routes.enquiryEdit()) }
+        QuickTile("Quote", Icons.Outlined.RequestQuote, Accents.plum, Modifier.weight(1f)) { nav.go(Routes.billEdit(type = BillType.QUOTATION)) }
+        QuickTile("Booking", Icons.Outlined.EventAvailable, Accents.peacock, Modifier.weight(1f)) { nav.go(Routes.bookingEdit()) }
+        QuickTile("Enquiry", Icons.Outlined.PersonSearch, Accents.haldi, Modifier.weight(1f)) { nav.go(Routes.enquiryEdit()) }
+        QuickTile("Expense", Icons.Outlined.ShoppingBag, Accents.clay, Modifier.weight(1f)) { nav.go(Routes.expenseEdit()) }
     }
 }
 
 @Composable
-private fun QuickButton(label: String, icon: ImageVector, modifier: Modifier, onClick: () -> Unit) {
-    OutlinedButton(
-        onClick = onClick,
-        modifier = modifier.heightIn(min = Studio.space.touch).semantics { contentDescription = "New $label".lowercase().replaceFirstChar { it.uppercase() } },
-        shape = RoundedCornerShape(Studio.radius.card),
-        border = androidx.compose.foundation.BorderStroke(Studio.size.hairline, Studio.colors.rule),
-        contentPadding = PaddingValues(horizontal = Studio.space.xxs, vertical = Studio.space.sm),
+private fun QuickTile(label: String, icon: ImageVector, accent: Accent, modifier: Modifier, onClick: () -> Unit) {
+    Column(
+        modifier
+            .clip(RoundedCornerShape(Studio.radius.card))
+            .background(Studio.colors.card)
+            .pressable(onClickLabel = "New ${label.lowercase()}", onClick = onClick)
+            .heightIn(min = Studio.space.touch)
+            .padding(vertical = Studio.space.sm, horizontal = Studio.space.xxs)
+            .semantics(mergeDescendants = true) { contentDescription = "New ${label.lowercase()}" },
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(icon, null, modifier = Modifier.size(Studio.size.icon), tint = MaterialTheme.colorScheme.primary)
-            Spacer(Modifier.height(Studio.space.xxs))
-            Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center)
+        AccentTile(icon, accent)
+        Spacer(Modifier.height(Studio.space.xs))
+        BasicText(label, style = MaterialTheme.typography.labelLarge.copy(color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center), maxLines = 1,
+            autoSize = TextAutoSize.StepBased(minFontSize = MaterialTheme.typography.labelSmall.fontSize, maxFontSize = MaterialTheme.typography.labelLarge.fontSize))
+    }
+}
+
+@Composable
+private fun BackupNudge(days: Long?, modifier: Modifier, onClick: () -> Unit) {
+    Row(
+        modifier.fillMaxWidth().clip(RoundedCornerShape(Studio.radius.card)).background(Accents.haldi.bg())
+            .pressable(onClickLabel = "Back up now", onClick = onClick).padding(Studio.space.md),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Outlined.CloudOff, null, tint = Accents.haldi.fg())
+        Spacer(Modifier.width(Studio.space.sm))
+        Column(Modifier.weight(1f)) {
+            Text(if (days == null) "You haven't made a backup yet" else "Last backup ${plural(days.toInt(), "day")} ago", style = MaterialTheme.typography.titleSmall)
+            Text("Your data lives only on this phone. Save a copy.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        Text("Back up", style = MaterialTheme.typography.labelLarge, color = Accents.haldi.fg())
     }
 }
 
@@ -391,10 +451,10 @@ private fun SectionHeader(title: String, meta: String?, action: String? = null, 
         Modifier.fillMaxWidth().padding(start = Studio.space.gutter, end = Studio.space.xs, top = Studio.space.xl, bottom = Studio.space.xxs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+        Text(title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
         if (meta != null) {
             Spacer(Modifier.width(Studio.space.xs))
-            Text(meta, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(meta, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
         }
         Spacer(Modifier.weight(1f))
         if (action != null) TextButton(onClick = onAction) { Text(action) } else Spacer(Modifier.height(Studio.space.touch))
@@ -402,38 +462,38 @@ private fun SectionHeader(title: String, meta: String?, action: String? = null, 
 }
 
 @Composable
-private fun Hairline(inset: androidx.compose.ui.unit.Dp = Studio.space.gutter) {
-    HorizontalDivider(Modifier.padding(start = inset, end = Studio.space.gutter), color = Studio.colors.rule)
-}
-
-@Composable
-private fun QuietEmpty(text: String, action: String? = null, onAction: () -> Unit = {}) {
+private fun QuietEmpty(icon: ImageVector, accent: Accent, text: String, action: String? = null, onAction: () -> Unit = {}) {
     Row(Modifier.fillMaxWidth().padding(start = Studio.space.gutter, end = Studio.space.xs), verticalAlignment = Alignment.CenterVertically) {
+        AccentTile(icon, accent)
+        Spacer(Modifier.width(Studio.space.sm))
         Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
         if (action != null) TextButton(onClick = onAction) { Text(action) }
     }
 }
 
 @Composable
-private fun TodayRow(t: TodayItem, onOpen: () -> Unit, onBill: () -> Unit, onWa: () -> Unit) {
+private fun TodayCard(t: TodayItem, modifier: Modifier, onOpen: () -> Unit, onBill: () -> Unit) {
     val time = Dates.time(t.event.startMin)
     val name = t.client?.name ?: "Client"
-    val sub = listOf(t.event.occasion, t.event.venue).filter { it.isNotBlank() }.joinToString(", ")
+    val accent = Accents.occasion(t.event.occasion)
+    val sub = listOf(t.event.occasion, t.event.venue).filter { it.isNotBlank() }.joinToString(" · ")
     Row(
-        Modifier.fillMaxWidth().heightIn(min = Studio.size.rowMin)
-            .clickable(role = Role.Button, onClickLabel = "Open booking", onClick = onOpen)
-            .padding(start = Studio.space.gutter, end = Studio.space.xxs),
+        modifier.fillMaxWidth().heightIn(min = Studio.size.rowMin)
+            .clip(RoundedCornerShape(Studio.radius.card)).background(Studio.colors.card)
+            .pressable(onClickLabel = "Open booking", onClick = onOpen)
+            .height(IntrinsicSize.Min),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.widthIn(min = Studio.size.timeColumn)) {
-            Text(time.substringBefore(" ").ifBlank { "All" }, style = Studio.type.moneyS, color = MaterialTheme.colorScheme.onSurface)
-            Text(time.substringAfter(" ", "").ifBlank { "day" }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Box(Modifier.width(Studio.size.timeColumn + Studio.space.md).fillMaxHeight().background(accent.bg()), contentAlignment = Alignment.Center) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(vertical = Studio.space.sm)) {
+                Text(time.substringBefore(" ").ifBlank { "All" }, style = Studio.type.figureM, color = accent.fg())
+                Text(time.substringAfter(" ", "").ifBlank { "day" }, style = MaterialTheme.typography.labelSmall, color = accent.fg())
+            }
         }
-        Box(Modifier.width(Studio.size.statusBar).height(Studio.size.statusBarHeight).clip(RoundedCornerShape(Studio.radius.pill)).background(bookingStatusColor(t.booking.status)))
-        Spacer(Modifier.width(Studio.space.sm))
-        Column(Modifier.weight(1f).padding(vertical = Studio.space.sm)) {
+        Column(Modifier.weight(1f).padding(horizontal = Studio.space.sm, vertical = Studio.space.sm)) {
             Text(name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (sub.isNotBlank()) Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (t.booking.status != BookingStatus.CONFIRMED) StatusPill(t.booking.status.label, bookingStatusColor(t.booking.status), Modifier.padding(top = Studio.space.xxs))
         }
         TextButton(onClick = onBill, modifier = Modifier.semantics { contentDescription = "Bill $name" }) {
             Text(if (t.invoice?.status == BillStatus.ISSUED) "View bill" else "Bill")
@@ -445,11 +505,11 @@ private fun TodayRow(t: TodayItem, onOpen: () -> Unit, onBill: () -> Unit, onWa:
 private fun DueRow(d: DueItem, onOpen: () -> Unit, onRemind: () -> Unit) {
     val name = d.client?.name ?: "Unknown client"
     val sub = when {
-        d.overdueDays > 0 -> "${d.bill.number ?: "Draft"}, overdue by ${plural(d.overdueDays.toInt(), "day")}"
-        else -> "${d.bill.number ?: "Draft"}, billed ${Dates.short(d.bill.issueDate)}"
+        d.overdueDays > 0 -> "${d.bill.number ?: "Draft"} · overdue by ${plural(d.overdueDays.toInt(), "day")}"
+        else -> "${d.bill.number ?: "Draft"} · billed ${Dates.short(d.bill.issueDate)}"
     }
     Row(
-        Modifier.fillMaxWidth().heightIn(min = Studio.size.rowMin)
+        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).heightIn(min = Studio.size.rowMin)
             .clickable(role = Role.Button, onClickLabel = "Open bill", onClick = onOpen)
             .padding(start = Studio.space.gutter, end = Studio.space.xxs),
         verticalAlignment = Alignment.CenterVertically,
@@ -475,7 +535,7 @@ private fun FollowUpRow(e: Enquiry, today: Long, onOpen: () -> Unit, onWa: () ->
         e.occasion.ifBlank { null },
         e.desiredDate?.let { "for ${Dates.short(it)}" },
         if (late) "was due ${Dates.short(e.followUpDate!!)}" else null,
-    ).joinToString(", ").ifBlank { "Call back today" }
+    ).joinToString(" · ").ifBlank { "Call back today" }
     Row(
         Modifier.fillMaxWidth().heightIn(min = Studio.size.rowMin)
             .clickable(role = Role.Button, onClickLabel = "Open enquiry", onClick = onOpen)
@@ -493,19 +553,18 @@ private fun FollowUpRow(e: Enquiry, today: Long, onOpen: () -> Unit, onWa: () ->
 }
 
 @Composable
-private fun FactTile(modifier: Modifier, value: String, label: String, sub: String?, onClick: () -> Unit) {
-    Surface(
-        onClick = onClick,
-        modifier = modifier.semantics(mergeDescendants = true) {},
-        shape = RoundedCornerShape(Studio.radius.card),
-        color = Studio.colors.card,
-        border = androidx.compose.foundation.BorderStroke(Studio.size.hairline, Studio.colors.rule),
+private fun FactTile(modifier: Modifier, icon: ImageVector, accent: Accent, value: String, label: String, sub: String?, onClick: () -> Unit) {
+    Column(
+        modifier.fillMaxWidth().clip(RoundedCornerShape(Studio.radius.card)).background(Studio.colors.card)
+            .pressable(onClickLabel = "Open", onClick = onClick).padding(Studio.space.md)
+            .semantics(mergeDescendants = true) {},
     ) {
-        Column(Modifier.padding(Studio.space.md)) {
-            Text(value, style = Studio.type.figureM, color = Studio.colors.figure)
-            Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
-            if (sub != null) Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
+        AccentTile(icon, accent, size = Studio.size.chip)
+        Spacer(Modifier.height(Studio.space.sm))
+        BasicText(value, style = Studio.type.figureL.copy(color = Studio.colors.figure), maxLines = 1,
+            autoSize = TextAutoSize.StepBased(minFontSize = Studio.type.moneyS.fontSize, maxFontSize = Studio.type.figureL.fontSize))
+        Text(label, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+        if (sub != null) Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -520,43 +579,48 @@ private fun compactRupees(paise: Long): String {
     }
 }
 
-/** Quiet bar chart: past months in rule grey, this month in kajal. No sindoor — nothing here is owed. */
+/** Bars grow in once; this month uses the hero gradient, past months a soft tint. */
 @Composable
 private fun RevenueChart(bars: List<MonthBar>, modifier: Modifier) {
-    val now = Studio.colors.figure
-    val past = Studio.colors.rule
+    val past = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+    val nowBrush = if (isNight()) Gradients.heroNight else Gradients.hero
     val labelColor = MaterialTheme.colorScheme.onSurfaceVariant
     val measurer = rememberTextMeasurer()
     val labelStyle = MaterialTheme.typography.labelSmall.copy(color = labelColor)
+    val nowLabel = MaterialTheme.typography.labelSmall.copy(color = MaterialTheme.colorScheme.primary)
     val valueStyle = Studio.type.moneyXS.copy(color = MaterialTheme.colorScheme.onSurface)
     val maxV = (bars.maxOfOrNull { it.paise } ?: 0L).coerceAtLeast(1L)
-    val anim = remember { Animatable(0f) }
-    LaunchedEffect(bars) { anim.snapTo(0f); anim.animateTo(1f, tween(500, easing = FastOutSlowInEasing)) }
+    val reduce = reducedMotion()
+    val anim = remember { Animatable(if (reduce) 1f else 0f) }
+    LaunchedEffect(bars) { if (!reduce) { anim.snapTo(0f); anim.animateTo(1f, tween(650, easing = FastOutSlowInEasing)) } }
     val monthFmt = DateTimeFormatter.ofPattern("MMM", Locale.ENGLISH)
     val desc = bars.joinToString(", ") { "${it.month.format(DateTimeFormatter.ofPattern("MMMM", Locale.ENGLISH))} ${Money.format(it.paise)}" }
 
-    Canvas(modifier.fillMaxWidth().height(Studio.size.chart).semantics { contentDescription = "Money received by month: $desc" }) {
-        val n = bars.size.coerceAtLeast(1)
-        val labelH = 20f * density
-        val topPad = 18f * density
-        val chartH = size.height - labelH - topPad
-        val slot = size.width / n
-        val barW = (slot * 0.5f).coerceAtMost(32f * density)
-        val radius = CornerRadius(6f * density, 6f * density)
-        bars.forEachIndexed { i, b ->
-            val isNow = i == bars.lastIndex
-            val x = slot * i + (slot - barW) / 2
-            val h = (b.paise.toFloat() / maxV) * chartH * anim.value
-            val hh = if (b.paise > 0) h.coerceAtLeast(3f * density) else 2f * density
-            drawRoundRect(if (isNow) now else past, topLeft = Offset(x, topPad + chartH - hh), size = Size(barW, hh), cornerRadius = radius)
-            val label = measurer.measure(b.month.format(monthFmt), labelStyle)
-            drawText(label, topLeft = Offset(slot * i + (slot - label.size.width) / 2, size.height - label.size.height))
-            if (b.paise > 0 && (isNow || b.paise == maxV)) {
-                val v = measurer.measure(compactRupees(b.paise), valueStyle)
-                val y = (topPad + chartH - hh - v.size.height - 2f * density).coerceAtLeast(0f)
-                drawText(v, topLeft = Offset((slot * i + (slot - v.size.width) / 2).coerceIn(0f, size.width - v.size.width), y))
+    Box(modifier.fillMaxWidth().clip(RoundedCornerShape(Studio.radius.card)).background(Studio.colors.card).padding(Studio.space.md)) {
+        Canvas(Modifier.fillMaxWidth().height(Studio.size.chart).semantics { contentDescription = "Money received by month: $desc" }) {
+            val n = bars.size.coerceAtLeast(1)
+            val labelH = 20f * density
+            val topPad = 18f * density
+            val chartH = size.height - labelH - topPad
+            val slot = size.width / n
+            val barW = (slot * 0.56f).coerceAtMost(34f * density)
+            val radius = CornerRadius(10f * density, 10f * density)
+            bars.forEachIndexed { i, b ->
+                val isNow = i == bars.lastIndex
+                val x = slot * i + (slot - barW) / 2
+                val h = (b.paise.toFloat() / maxV) * chartH * anim.value
+                val hh = if (b.paise > 0) h.coerceAtLeast(4f * density) else 3f * density
+                val top = Offset(x, topPad + chartH - hh)
+                if (isNow) drawRoundRect(nowBrush, topLeft = top, size = Size(barW, hh), cornerRadius = radius)
+                else drawRoundRect(past, topLeft = top, size = Size(barW, hh), cornerRadius = radius)
+                val label = measurer.measure(b.month.format(monthFmt), if (isNow) nowLabel else labelStyle)
+                drawText(label, topLeft = Offset(slot * i + (slot - label.size.width) / 2, size.height - label.size.height))
+                if (b.paise > 0 && (isNow || b.paise == maxV)) {
+                    val v = measurer.measure(compactRupees(b.paise), valueStyle)
+                    val y = (topPad + chartH - hh - v.size.height - 2f * density).coerceAtLeast(0f)
+                    drawText(v, topLeft = Offset((slot * i + (slot - v.size.width) / 2).coerceIn(0f, size.width - v.size.width), y))
+                }
             }
         }
     }
 }
-

@@ -85,6 +85,13 @@ data class BillSettings(
     val showUpi: Boolean = true,
     val remindersEnabled: Boolean = true,
     val onboarded: Boolean = false,
+    // backup safety
+    val lastBackupAt: Long = 0,              // epoch millis of last successful backup file
+    val backupReminderDays: Int = 7,         // 0 = off
+    // policies: ids of default PolicyBlock for quotes / invoices (null = none)
+    val defaultQuotePolicyId: String? = null,
+    val defaultInvoicePolicyId: String? = null,
+    val earlyMorningBeforeMin: Int = 360,    // events starting before this count as early-morning (06:00)
 )
 
 @Serializable
@@ -97,6 +104,7 @@ data class ServiceItem(
     val description: String = "",
     val active: Boolean = true,
     val sortOrder: Int = 0,
+    val isAddOn: Boolean = false,            // shown as one-tap chips in the bill editor (travel, early morning…)
 )
 
 @Serializable
@@ -125,7 +133,70 @@ data class Client(
     val notes: String = "",
     val source: String = "",
     val createdAt: Long = 0,
+    // location: a pasted Google Maps / WhatsApp location link, or lat,lng
+    val mapLink: String = "",
+    // beauty profile (look record)
+    val skinType: String = "",               // e.g. Oily, Dry, Combination, Normal, Sensitive
+    val undertone: String = "",              // Warm, Cool, Neutral, Olive
+    val allergies: String = "",              // shown as a red banner wherever the client appears
+    val shades: String = "",                 // foundation / concealer shades used
+    val preferences: String = "",            // likes, dislikes, lash/glue prefs
+    val birthday: Long? = null,              // epochDay
+    val anniversary: Long? = null,           // epochDay
+    val photoConsent: PhotoConsent = PhotoConsent.ASK,
+    val noteLog: List<ClientNote> = emptyList(),
 )
+
+@Serializable
+enum class PhotoConsent(val label: String) { ASK("Not asked"), YES("Can post"), PRIVATE("Private only"), NO("No photos") }
+
+@Serializable
+data class ClientNote(val id: String, val date: Long, val text: String)   // date = epoch millis
+
+@Serializable
+enum class PhotoTag(val label: String) { REFERENCE("Reference"), TRIAL("Trial"), FINAL("Final look"), BEFORE_AFTER("Before / after"), OTHER("Other") }
+
+/** A photo stored privately in filesDir/photos. */
+@Serializable
+data class LookPhoto(
+    val id: String,
+    val clientId: String,
+    val bookingId: String? = null,
+    val fileName: String,                    // inside filesDir/photos
+    val tag: PhotoTag = PhotoTag.OTHER,
+    val productsUsed: String = "",
+    val note: String = "",
+    val createdAt: Long = 0,
+)
+
+@Serializable
+enum class ExpenseCategory(val label: String) { KIT("Kit & products"), TRAVEL("Travel"), ASSISTANT("Assistant / staff"), STAY("Stay & food"), MARKETING("Marketing"), RENT("Rent & bills"), OTHER("Other") }
+
+@Serializable
+data class Expense(
+    val id: String,
+    val date: Long,                          // epochDay
+    val amountPaise: Long,
+    val category: ExpenseCategory = ExpenseCategory.KIT,
+    val note: String = "",
+    val method: PayMethod = PayMethod.CASH,
+    val bookingId: String? = null,
+    val createdAt: Long = 0,
+)
+
+/** Reusable terms text printed on quotes / invoices. */
+@Serializable
+data class PolicyBlock(val id: String, val title: String, val text: String)
+
+/** WhatsApp message template. Placeholders: {name} {date} {time} {venue} {occasion} {due} {business} {upi} */
+@Serializable
+data class MessageTemplate(val id: String, val title: String, val text: String)
+
+@Serializable
+enum class AdvanceOutcome(val label: String) { NONE("No advance"), FORFEITED("Advance kept"), REFUNDED("Advance refunded") }
+
+@Serializable
+data class DateChange(val date: Long, val fromDay: Long, val toDay: Long, val reason: String = "")
 
 @Serializable
 data class BookingEvent(
@@ -158,6 +229,12 @@ data class Booking(
     val notes: String = "",
     val tags: List<String> = emptyList(),
     val createdAt: Long = 0,
+    // cancellation record
+    val cancelledAt: Long? = null,           // epoch millis
+    val cancelReason: String = "",
+    val advanceOutcome: AdvanceOutcome = AdvanceOutcome.NONE,
+    val refundPaise: Long = 0,
+    val dateChanges: List<DateChange> = emptyList(),
 )
 
 @Serializable
@@ -245,4 +322,30 @@ data class AppData(
     val bookings: List<Booking> = emptyList(),
     val bills: List<Bill> = emptyList(),
     val enquiries: List<Enquiry> = emptyList(),
+    val expenses: List<Expense> = emptyList(),
+    val photos: List<LookPhoto> = emptyList(),
+    val policies: List<PolicyBlock> = DEFAULT_POLICIES,
+    val templates: List<MessageTemplate> = DEFAULT_TEMPLATES,
+    val addOnsSeeded: Boolean = false,
+)
+
+val DEFAULT_POLICIES = listOf(
+    PolicyBlock("pol-standard", "Standard booking terms", DEFAULT_TERMS),
+    PolicyBlock(
+        "pol-quote", "Quotation terms",
+        "Prices are valid until the date shown. The date is held only after the advance is paid. Travel outside the city, stay and early-morning starts are charged as listed.",
+    ),
+    PolicyBlock(
+        "pol-trial", "Trial terms",
+        "Trial fee is payable on the trial day. If you book the main event, the trial fee is adjusted in the final bill. Changes after the trial are included once.",
+    ),
+)
+
+val DEFAULT_TEMPLATES = listOf(
+    MessageTemplate("tpl-confirm", "Booking confirmed", "Hi {name}, your {occasion} booking on {date} at {time} is confirmed. Venue: {venue}. Thank you for choosing {business}!"),
+    MessageTemplate("tpl-daybefore", "See you tomorrow", "Hi {name}, see you tomorrow at {time} at {venue}. Please come with a clean, moisturised face and hair washed the night before. — {business}"),
+    MessageTemplate("tpl-trial", "Trial reminder", "Hi {name}, a reminder of your makeup trial on {date} at {time}. Bring photos of looks you like and your outfit colours. — {business}"),
+    MessageTemplate("tpl-due", "Balance reminder", "Hi {name}, a gentle reminder that {due} is pending for your {occasion}. UPI: {upi}. Thank you!"),
+    MessageTemplate("tpl-thanks", "Thank you + review", "Hi {name}, thank you for letting me be part of your {occasion}! If you loved your look, a short review or a tag on Instagram would mean a lot. — {business}"),
+    MessageTemplate("tpl-anniv", "Anniversary wish", "Happy anniversary, {name}! Wishing you both lots of love. — {business}"),
 )

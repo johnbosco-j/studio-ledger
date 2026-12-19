@@ -1,5 +1,21 @@
 # Studio Ledger: design direction
 
+> **v2: "Wedding night" (bolder).** This replaces the quiet v1 look after feedback that it felt boring. All of v1's rules still apply (a single hero figure, sindoor only for money owed, status shown as a word plus a colour, 48 dp targets, AA contrast) except where this block says otherwise.
+> - **One hero card per screen:** a sindoor-to-maroon gradient (`Gradients.hero`) with a haldi glow and a faint zari motif, a coloured shadow, and 28 dp corners. Its key figure is white, in Gloock at 48 sp. Use it only for the screen's focus: Home's money to collect, the bill total, the client's lifetime spend, profit on Expenses.
+> - **Type:**
+>   - Gloock (display serif, bundled under OFL) for figures, screen titles and section titles.
+>   - Bricolage Grotesque (bundled under OFL) for all UI text.
+> - **Colour-coding:** `Accents.category()` for services, `Accents.occasion()` for bookings. Shown as `AccentTile` icon tiles and coloured time blocks or spines.
+> - **Surfaces:** white cards with 18 dp corners on Paper, no border. Rows sit in cards or are separated by space.
+> - **Empty states:** `IllustratedEmpty` / `SpotIllustration` (an original drawn motif), never a bare line of text.
+> - **Motion, always with a purpose:**
+>   - `staggerIn(index, key)` cascades lists in.
+>   - `pressable {}` gives a spring press with a haptic tick.
+>   - `SuccessBurst` plays after the main action (bill issued, payment saved).
+>   - `SwipeRow` adds shortcut actions. Every swipe action also has a visible button.
+>   - Everything respects "Remove animations".
+> - **Fonts:** both are bundled from the OFL fonts already on this machine, so nothing was downloaded. Both include the ₹ glyph.
+
 ## Who and what
 Studio Ledger is for bridal makeup artists and small beauty studios in India. They use it between clients, one-handed, often on a 360 dp phone. They do three jobs, in this order of frequency:
 1. Make a bill and send it on WhatsApp.

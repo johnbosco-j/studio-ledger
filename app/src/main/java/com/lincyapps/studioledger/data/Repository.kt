@@ -38,9 +38,29 @@ class Repository(private val context: Context) {
 
     val brandDir: File get() = File(context.filesDir, "brand").apply { mkdirs() }
 
+    val photosDir: File get() = File(context.filesDir, "photos").apply { mkdirs() }
+
     private fun load(): AppData {
         val d = runCatching { if (file.exists()) json.decodeFromString(AppData.serializer(), file.readText()) else null }.getOrNull()
-        return d ?: seed()
+        return migrate(d ?: seed())
+    }
+
+    /** One-time upgrades for data saved by older versions. */
+    private fun migrate(d: AppData): AppData {
+        var x = d
+        if (!x.addOnsSeeded) {
+            val base = (x.services.maxOfOrNull { it.sortOrder } ?: 0) + 1
+            val addOns = listOf(
+                Triple("Travel / outstation", 1500L, "Add-ons"),
+                Triple("Early-morning start", 1000L, "Add-ons"),
+                Triple("Extra person (family)", 2500L, "Add-ons"),
+                Triple("Lashes", 500L, "Add-ons"),
+                Triple("Hair & draping assistant", 1500L, "Add-ons"),
+                Triple("Stay (per night)", 2000L, "Add-ons"),
+            ).mapIndexed { i, (n, r, c) -> ServiceItem(id = newId(), name = n, category = c, ratePaise = r * 100, sortOrder = base + i, isAddOn = true) }
+            x = x.copy(services = x.services + addOns, addOnsSeeded = true)
+        }
+        return x
     }
 
     fun update(transform: (AppData) -> AppData): AppData {
@@ -221,12 +241,124 @@ class Repository(private val context: Context) {
             clientId = clientId, gstEnabled = s.gstEnabled, gstRateBp = s.gstRateBp, gstInclusive = s.gstInclusive,
             placeOfSupplyStateCode = client(clientId)?.stateCode ?: "",
             roundOff = s.roundOffEnabled,
-            terms = d.profile.defaultTerms,
+            terms = defaultTermsFor(type),
             notes = if (type == BillType.QUOTATION) d.profile.defaultQuoteNotes else "",
         )
     }
 
     fun totalsOf(b: Bill) = BillCalculator.compute(b, data.value.profile.stateCode)
+
+    // ---------- expenses ----------
+    fun upsertExpense(e: Expense) = update { d ->
+        val ee = if (e.createdAt == 0L) e.copy(createdAt = System.currentTimeMillis()) else e
+        d.copy(expenses = d.expenses.upsert(ee) { it.id })
+    }
+    fun deleteExpense(id: String) = update { d -> d.copy(expenses = d.expenses.filterNot { it.id == id }) }
+
+    // ---------- photos (private, filesDir/photos) ----------
+    /** Copies the picked image into private storage (downscaled to max 1600px JPEG). Returns the saved photo or null. */
+    fun addPhoto(uri: android.net.Uri, clientId: String, bookingId: String?, tag: PhotoTag): LookPhoto? {
+        val name = newId() + ".jpg"
+        val out = File(photosDir, name)
+        val ok = runCatching {
+            val src = context.contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it) } ?: return null
+            val max = 1600
+            val scale = minOf(1f, max.toFloat() / maxOf(src.width, src.height))
+            val bmp = if (scale < 1f) android.graphics.Bitmap.createScaledBitmap(src, (src.width * scale).toInt(), (src.height * scale).toInt(), true) else src
+            out.outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 86, it) }
+            true
+        }.getOrDefault(false)
+        if (!ok) { out.delete(); return null }
+        val p = LookPhoto(id = newId(), clientId = clientId, bookingId = bookingId, fileName = name, tag = tag, createdAt = System.currentTimeMillis())
+        update { d -> d.copy(photos = d.photos + p) }
+        return p
+    }
+    fun photoFile(p: LookPhoto): File = File(photosDir, p.fileName)
+    fun updatePhoto(p: LookPhoto) = update { d -> d.copy(photos = d.photos.upsert(p) { it.id }) }
+    fun deletePhoto(id: String) {
+        val p = data.value.photos.firstOrNull { it.id == id } ?: return
+        update { d -> d.copy(photos = d.photos.filterNot { it.id == id }) }
+        runCatching { photoFile(p).delete() }
+    }
+
+    // ---------- policies & templates ----------
+    fun upsertPolicy(p: PolicyBlock) = update { d -> d.copy(policies = d.policies.upsert(p) { it.id }) }
+    fun deletePolicy(id: String) = update { d ->
+        d.copy(
+            policies = d.policies.filterNot { it.id == id },
+            settings = d.settings.copy(
+                defaultQuotePolicyId = d.settings.defaultQuotePolicyId.takeUnless { it == id },
+                defaultInvoicePolicyId = d.settings.defaultInvoicePolicyId.takeUnless { it == id },
+            ),
+        )
+    }
+    fun upsertTemplate(t: MessageTemplate) = update { d -> d.copy(templates = d.templates.upsert(t) { it.id }) }
+    fun deleteTemplate(id: String) = update { d -> d.copy(templates = d.templates.filterNot { it.id == id }) }
+
+    /** Fill a template's {placeholders} for a client (and optional booking / bill). */
+    fun fillTemplate(t: MessageTemplate, client: Client?, booking: Booking? = null, bill: Bill? = null): String {
+        val d = data.value
+        val ev = booking?.events?.filter { it.date >= Dates.today() }?.minByOrNull { it.date } ?: booking?.events?.minByOrNull { it.date }
+        val due = bill?.let { totalsOf(it).balance }
+            ?: d.bills.filter { it.clientId == client?.id && it.type == BillType.INVOICE && it.status == BillStatus.ISSUED }.sumOf { totalsOf(it).balance }
+        val map = mapOf(
+            "{name}" to (client?.name?.split(" ")?.firstOrNull().orEmpty().ifBlank { "there" }),
+            "{date}" to (ev?.let { Dates.format(it.date) } ?: ""),
+            "{time}" to (ev?.let { Dates.time(it.startMin) } ?: ""),
+            "{venue}" to (ev?.venue ?: ""),
+            "{occasion}" to (ev?.occasion?.lowercase() ?: booking?.title ?: bill?.title ?: "event"),
+            "{due}" to com.lincyapps.studioledger.domain.Money.format(due.coerceAtLeast(0)),
+            "{business}" to d.profile.name.ifBlank { "us" },
+            "{upi}" to d.profile.upiId,
+        )
+        var out = t.text
+        map.forEach { (k, v) -> out = out.replace(k, v) }
+        return out.replace(Regex(" +"), " ").replace(" .", ".").replace(" ,", ",").trim()
+    }
+
+    // ---------- booking cancellation / date change ----------
+    /**
+     * Cancel a booking and record what happens to the advance.
+     * REFUNDED adds a negative payment (refund) on the booking's invoice, if one exists, so totals stay true.
+     */
+    fun cancelBooking(bookingId: String, reason: String, outcome: AdvanceOutcome, refundPaise: Long) {
+        update { d ->
+            val now = System.currentTimeMillis()
+            val bills = if (outcome == AdvanceOutcome.REFUNDED && refundPaise > 0) d.bills.map { b ->
+                if (b.bookingId == bookingId && b.type == BillType.INVOICE && b.status != BillStatus.VOID)
+                    b.copy(payments = b.payments + Payment(id = newId(), date = Dates.today(), amountPaise = -refundPaise, kind = PayKind.PART, note = "Refund on cancellation"), updatedAt = now)
+                else b
+            } else d.bills
+            d.copy(
+                bills = bills,
+                bookings = d.bookings.map {
+                    if (it.id == bookingId) it.copy(status = BookingStatus.CANCELLED, cancelledAt = now, cancelReason = reason, advanceOutcome = outcome, refundPaise = if (outcome == AdvanceOutcome.REFUNDED) refundPaise else 0) else it
+                },
+            )
+        }
+    }
+
+    fun moveEvent(bookingId: String, eventId: String, toDay: Long, reason: String) = update { d ->
+        d.copy(bookings = d.bookings.map { b ->
+            if (b.id != bookingId) b else {
+                val ev = b.events.firstOrNull { it.id == eventId } ?: return@map b
+                b.copy(
+                    events = b.events.map { if (it.id == eventId) it.copy(date = toDay) else it },
+                    dateChanges = b.dateChanges + DateChange(System.currentTimeMillis(), ev.date, toDay, reason),
+                )
+            }
+        })
+    }
+
+    // ---------- backup bookkeeping ----------
+    fun markBackedUp() = update { d -> d.copy(settings = d.settings.copy(lastBackupAt = System.currentTimeMillis())) }
+
+    /** Policy text to print on a new bill of this type (falls back to profile default terms). */
+    fun defaultTermsFor(type: BillType): String {
+        val d = data.value
+        val id = if (type == BillType.QUOTATION) d.settings.defaultQuotePolicyId else d.settings.defaultInvoicePolicyId
+        return d.policies.firstOrNull { it.id == id }?.text ?: d.profile.defaultTerms
+    }
 
     // ---------- numbering ----------
     private fun fyKey(date: LocalDate): String {

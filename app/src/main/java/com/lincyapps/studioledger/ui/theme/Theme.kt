@@ -14,7 +14,10 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.graphics.Brush
+import com.lincyapps.studioledger.R
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -179,8 +182,10 @@ object Sizes {
 @Immutable
 object Radius {
     val field: Dp = 8.dp
-    val card: Dp = 14.dp
-    val sheet: Dp = 24.dp
+    val card: Dp = 18.dp
+    val tile: Dp = 12.dp
+    val hero: Dp = 28.dp
+    val sheet: Dp = 28.dp
     val pill: Dp = 999.dp
 }
 
@@ -191,17 +196,24 @@ object Elevation {
 }
 
 // ---------------------------------------------------------------- type
-/** Display serif for figures and tab titles. Swap for bundled Fraunces when added (see DESIGN.md). */
-val DisplayFamily: FontFamily = FontFamily.Serif
-val BodyFamily: FontFamily = FontFamily.Default
+/** Gloock: high-contrast display serif for figures and screen titles (OFL, bundled). */
+val DisplayFamily: FontFamily = FontFamily(Font(R.font.gloock_regular, FontWeight.Normal))
+/** Bricolage Grotesque: expressive grotesque for all UI text (OFL, bundled). */
+val BodyFamily: FontFamily = FontFamily(
+    Font(R.font.bricolage_regular, FontWeight.Normal),
+    Font(R.font.bricolage_regular, FontWeight.Medium),
+    Font(R.font.bricolage_bold, FontWeight.SemiBold),
+    Font(R.font.bricolage_bold, FontWeight.Bold),
+)
 
 private const val TNUM = "tnum"
 
 @Immutable
 object StudioType {
-    val figureXL = TextStyle(fontFamily = DisplayFamily, fontWeight = FontWeight.SemiBold, fontSize = 40.sp, lineHeight = 44.sp, fontFeatureSettings = TNUM, letterSpacing = (-0.5).sp)
-    val figureL = TextStyle(fontFamily = DisplayFamily, fontWeight = FontWeight.SemiBold, fontSize = 28.sp, lineHeight = 34.sp, fontFeatureSettings = TNUM, letterSpacing = (-0.3).sp)
-    val figureM = TextStyle(fontFamily = DisplayFamily, fontWeight = FontWeight.SemiBold, fontSize = 22.sp, lineHeight = 28.sp, fontFeatureSettings = TNUM)
+    val figureHero = TextStyle(fontFamily = DisplayFamily, fontWeight = FontWeight.Normal, fontSize = 48.sp, lineHeight = 52.sp, fontFeatureSettings = TNUM, letterSpacing = (-1).sp)
+    val figureXL = TextStyle(fontFamily = DisplayFamily, fontWeight = FontWeight.Normal, fontSize = 40.sp, lineHeight = 44.sp, fontFeatureSettings = TNUM, letterSpacing = (-0.5).sp)
+    val figureL = TextStyle(fontFamily = DisplayFamily, fontWeight = FontWeight.Normal, fontSize = 28.sp, lineHeight = 34.sp, fontFeatureSettings = TNUM, letterSpacing = (-0.3).sp)
+    val figureM = TextStyle(fontFamily = DisplayFamily, fontWeight = FontWeight.Normal, fontSize = 22.sp, lineHeight = 28.sp, fontFeatureSettings = TNUM)
     val moneyS = TextStyle(fontFamily = BodyFamily, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 22.sp, fontFeatureSettings = TNUM)
     val moneyXS = TextStyle(fontFamily = BodyFamily, fontWeight = FontWeight.Medium, fontSize = 13.sp, lineHeight = 18.sp, fontFeatureSettings = TNUM)
     val pill = TextStyle(fontFamily = BodyFamily, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, lineHeight = 16.sp)
@@ -209,9 +221,9 @@ object StudioType {
 
 val AppTypography = Typography(
     displaySmall = StudioType.figureXL,
-    headlineLarge = TextStyle(fontFamily = DisplayFamily, fontWeight = FontWeight.SemiBold, fontSize = 30.sp, lineHeight = 36.sp),
-    headlineMedium = TextStyle(fontFamily = DisplayFamily, fontWeight = FontWeight.SemiBold, fontSize = 26.sp, lineHeight = 32.sp),
-    headlineSmall = TextStyle(fontFamily = DisplayFamily, fontWeight = FontWeight.SemiBold, fontSize = 22.sp, lineHeight = 28.sp),
+    headlineLarge = TextStyle(fontFamily = DisplayFamily, fontWeight = FontWeight.Normal, fontSize = 30.sp, lineHeight = 36.sp),
+    headlineMedium = TextStyle(fontFamily = DisplayFamily, fontWeight = FontWeight.Normal, fontSize = 26.sp, lineHeight = 32.sp),
+    headlineSmall = TextStyle(fontFamily = DisplayFamily, fontWeight = FontWeight.Normal, fontSize = 22.sp, lineHeight = 28.sp),
     titleLarge = TextStyle(fontFamily = BodyFamily, fontWeight = FontWeight.SemiBold, fontSize = 19.sp, lineHeight = 26.sp),
     titleMedium = TextStyle(fontFamily = BodyFamily, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 22.sp),
     titleSmall = TextStyle(fontFamily = BodyFamily, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, lineHeight = 20.sp),
@@ -231,6 +243,84 @@ val AppShapes = Shapes(
     extraLarge = RoundedCornerShape(Radius.sheet),
 )
 
+// ---------------------------------------------------------------- bold layer: gradients, category colours, depth
+/** Hero gradient: sindoor to deep maroon ("wedding night"). Used once per screen for the focus card. */
+object Gradients {
+    val heroStart = Color(0xFFC2184A)
+    val heroMid = Color(0xFF9A1238)
+    val heroEnd = Color(0xFF4E0A20)
+    val glow = Color(0xFFF2B530)               // haldi glow in the hero corner
+    val zari = Color(0xFFF7D58A)               // gold thread motif
+    val hero: Brush get() = Brush.linearGradient(listOf(heroStart, heroMid, heroEnd))
+    val heroNight: Brush get() = Brush.linearGradient(listOf(Color(0xFF8E1036), Color(0xFF5C0B24), Color(0xFF2A0612)))
+    val haldi: Brush get() = Brush.linearGradient(listOf(Color(0xFFF7C948), Color(0xFFE59A12)))
+    val mehendi: Brush get() = Brush.linearGradient(listOf(Color(0xFF3F8A4C), Color(0xFF1F4F2A)))
+    val peacock: Brush get() = Brush.linearGradient(listOf(Color(0xFF1C6E8C), Color(0xFF123E5C)))
+    val plum: Brush get() = Brush.linearGradient(listOf(Color(0xFF7A3B8F), Color(0xFF45205A)))
+    val onHero = Color(0xFFFFFFFF)
+    val onHeroSoft = Color(0xD9FFFFFF)         // 85% white
+}
+
+/** Category accent pair: strong colour for icons/text, tint for tile backgrounds. */
+@Immutable
+data class Accent(val strong: Color, val tint: Color, val night: Color)
+
+object Accents {
+    val sindoor = Accent(Color(0xFFA3153A), Color(0xFFFBE4EA), Color(0xFFFF8FA6))
+    val haldi = Accent(Color(0xFF9A6400), Color(0xFFFDF0CC), Color(0xFFF2B530))
+    val mehendi = Accent(Color(0xFF2F6B3A), Color(0xFFE2F0DF), Color(0xFF7FC48A))
+    val peacock = Accent(Color(0xFF15607D), Color(0xFFDDEFF5), Color(0xFF7CC6E0))
+    val plum = Accent(Color(0xFF6E3381), Color(0xFFF1E4F6), Color(0xFFD2A2E2))
+    val rose = Accent(Color(0xFFB3456E), Color(0xFFFBE6EE), Color(0xFFF4A6C2))
+    val clay = Accent(Color(0xFF9C4A22), Color(0xFFF8E7DD), Color(0xFFF0A984))
+    val slate = Accent(Color(0xFF55606E), Color(0xFFE8EBEF), Color(0xFFB8C2CF))
+
+    /** Service categories. */
+    fun category(name: String): Accent = when (name.lowercase()) {
+        "makeup" -> sindoor
+        "hair" -> peacock
+        "draping" -> haldi
+        "mehendi" -> mehendi
+        "nails" -> rose
+        "skin" -> clay
+        "grooming" -> slate
+        "add-ons" -> plum
+        else -> slate
+    }
+
+    /** Booking occasions. */
+    fun occasion(name: String): Accent = when (name.lowercase()) {
+        "bridal", "wedding" -> sindoor
+        "haldi" -> haldi
+        "mehendi" -> mehendi
+        "sangeet" -> plum
+        "reception" -> peacock
+        "engagement" -> rose
+        "party" -> clay
+        "shoot" -> slate
+        else -> slate
+    }
+}
+
+/** Coloured soft shadow for floating hero cards (depth without grey mud). */
+object Depth {
+    val heroShadow = Color(0x66A3153A)
+    val heroElevation: Dp = 14.dp
+    val card: Dp = 2.dp
+}
+
+@Composable
+@ReadOnlyComposable
+fun Accent.fg(): Color = if (isNight()) night else strong
+@Composable
+@ReadOnlyComposable
+fun Accent.bg(): Color = if (isNight()) night.copy(alpha = 0.16f) else tint
+
+private val LocalNight = staticCompositionLocalOf { false }
+@Composable
+@ReadOnlyComposable
+fun isNight(): Boolean = LocalNight.current
+
 // ---------------------------------------------------------------- access
 private val LocalStudioColors = staticCompositionLocalOf { LightStudio }
 
@@ -246,7 +336,7 @@ object Studio {
 
 @Composable
 fun StudioTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
-    CompositionLocalProvider(LocalStudioColors provides if (dark) DarkStudio else LightStudio) {
+    CompositionLocalProvider(LocalStudioColors provides if (dark) DarkStudio else LightStudio, LocalNight provides dark) {
         MaterialTheme(colorScheme = if (dark) DarkScheme else LightScheme, typography = AppTypography, shapes = AppShapes, content = content)
     }
 }

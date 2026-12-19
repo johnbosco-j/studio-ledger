@@ -94,6 +94,10 @@ object Routes {
     const val BILL_SETTINGS = "billsettings"
     const val BACKUP = "backup"
     const val ONBOARDING = "onboarding"
+    const val EXPENSES = "expenses"
+    const val POLICIES = "policies"
+    const val TEMPLATES = "templates"
+    fun expenseEdit(id: String? = null, bookingId: String? = null) = "expenseEdit?id=${id.orEmpty()}&bookingId=${bookingId.orEmpty()}"
 
     /** Edit existing bill (billId) or create new (type + optional clientId/bookingId). */
     fun billEdit(billId: String? = null, type: BillType = BillType.INVOICE, clientId: String? = null) =
@@ -191,6 +195,16 @@ fun AppRoot() {
             composable(Routes.PROFILE) { ProfileScreen(nav) }
             composable(Routes.BILL_SETTINGS) { BillSettingsScreen(nav) }
             composable(Routes.BACKUP) { BackupScreen(nav) }
+            composable(Routes.EXPENSES) { com.lincyapps.studioledger.ui.more.ExpensesScreen(nav) }
+            composable(Routes.POLICIES) { com.lincyapps.studioledger.ui.more.PoliciesScreen(nav) }
+            composable(Routes.TEMPLATES) { com.lincyapps.studioledger.ui.more.TemplatesScreen(nav) }
+            composable(
+                "expenseEdit?id={id}&bookingId={bookingId}",
+                arguments = listOf(
+                    navArgument("id") { type = NavType.StringType; defaultValue = "" },
+                    navArgument("bookingId") { type = NavType.StringType; defaultValue = "" },
+                ),
+            ) { e -> com.lincyapps.studioledger.ui.more.ExpenseEditScreen(nav, e.arguments?.getString("id").nz(), e.arguments?.getString("bookingId").nz()) }
             composable(
                 "billEdit?billId={billId}&type={type}&clientId={clientId}",
                 arguments = listOf(
